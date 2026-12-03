@@ -48,9 +48,9 @@ export class SecurityAutoHealer {
         const existing = fixableMap.get(key);
         if (existing) {
           existing.cveIds.push(f.id);
-          // If this finding's fixed version is higher, take the higher one
+          // Compare versions semantically (numeric semver tuples rather than lexicographic strings)
           const existingFixed = existing.finding.fixedVersion ?? "";
-          if (f.fixedVersion > existingFixed) {
+          if (this.compareVersions(f.fixedVersion, existingFixed) > 0) {
             existing.finding = f;
           }
         } else {
@@ -213,6 +213,32 @@ export class SecurityAutoHealer {
     }
   }
 
+  private escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  private compareVersions(a: string, b: string): number {
+    const normalize = (v: string) =>
+      v
+        .replace(/^v/i, "")
+        .split(/[+-]/)[0]
+        .split(".")
+        .map((part) => {
+          const num = Number.parseInt(part, 10);
+          return Number.isNaN(num) ? 0 : num;
+        });
+
+    const partsA = normalize(a);
+    const partsB = normalize(b);
+    const len = Math.max(partsA.length, partsB.length);
+    for (let i = 0; i < len; i++) {
+      const numA = partsA[i] ?? 0;
+      const numB = partsB[i] ?? 0;
+      if (numA !== numB) return numA > numB ? 1 : -1;
+    }
+    return a.localeCompare(b);
+  }
+
   private patchPyprojectToml(
     filePath: string,
     packageName: string,
@@ -221,7 +247,11 @@ export class SecurityAutoHealer {
   ): boolean {
     try {
       const content = fs.readFileSync(filePath, "utf-8");
-      const regex = new RegExp(`("${packageName}[^"]*")|('${packageName}[^']*')`, "g");
+      const escaped = this.escapeRegExp(packageName);
+      const regex = new RegExp(
+        `(["'])${escaped}(?:\\[[^\\]]+\\])?(?:\\s*(?:===|==|>=|<=|~=|!=|>|<)[^"']*)?\\1`,
+        "g",
+      );
 
       if (regex.test(content)) {
         const updated = content.replace(regex, `"${packageName}${newSpec}"`);
@@ -244,8 +274,9 @@ export class SecurityAutoHealer {
   ): boolean {
     try {
       const content = fs.readFileSync(filePath, "utf-8");
-      const simpleRegex = new RegExp(`(${packageName}\\s*=\\s*)"[^"]+"`, "g");
-      const objRegex = new RegExp(`(${packageName}\\s*=\\s*{[^}]*version\\s*=\\s*)"[^"]+"`, "g");
+      const escaped = this.escapeRegExp(packageName);
+      const simpleRegex = new RegExp(`(^\\s*${escaped}\\s*=\\s*)"[^"]+"`, "gm");
+      const objRegex = new RegExp(`(^\\s*${escaped}\\s*=\\s*{[^}]*version\\s*=\\s*)"[^"]+"`, "gm");
 
       let updated = content;
       let matched = false;

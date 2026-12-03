@@ -1,4 +1,5 @@
 import { engineRegistry } from "../engines/registry.js";
+import { formatPackageName } from "../purl/parser.js";
 import type { Ecosystem, PackageSpec } from "../types.js";
 import { scanPackageLifecycleScripts } from "./scanner.js";
 import type { SandboxScanResult } from "./types.js";
@@ -39,10 +40,12 @@ export async function evaluateSandboxGate(
   pkg: PackageSpec,
   options?: SandboxEnforceOptions,
 ): Promise<SandboxScanResult> {
+  const fullPkgName = formatPackageName(pkg);
+
   if (!options?.enabled) {
     return {
       safe: true,
-      package: pkg.name,
+      package: fullPkgName,
       scripts: [],
       blocked: false,
       neutralized: false,
@@ -50,14 +53,14 @@ export async function evaluateSandboxGate(
   }
 
   if (pkg.ecosystem === "npm") {
-    return scanPackageLifecycleScripts(pkg.name, pkg.version, {
+    return scanPackageLifecycleScripts(fullPkgName, pkg.version, {
       allowScripts: options.allowScripts,
     });
   }
 
   return {
     safe: true,
-    package: pkg.name,
+    package: fullPkgName,
     scripts: [],
     blocked: false,
     neutralized: false,

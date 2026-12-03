@@ -1,1 +1,1 @@
-export { parsePackageSpec } from "./parser.js";
+export { formatPackageName, parsePackageSpec } from "./parser.js";

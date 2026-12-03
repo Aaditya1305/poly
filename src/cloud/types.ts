@@ -1,11 +1,31 @@
 export interface UserCloudConfig {
   apiUrl: string;
   token: string;
+  tokenRef?: string;
+  tokenBackend?: string;
   workspace: string;
+  tenantId?: string;
+  authMethod?: "token" | "oidc";
+  expiresAt?: string;
   user?: {
     name?: string;
+    email?: string;
     role?: string;
+    roles?: string[];
   };
+  updatedAt?: string;
+}
+
+export interface StoredUserCloudConfigFile {
+  apiUrl: string;
+  token?: string;
+  tokenRef?: string;
+  tokenBackend?: string;
+  workspace: string;
+  tenantId?: string;
+  authMethod?: "token" | "oidc";
+  expiresAt?: string;
+  user?: UserCloudConfig["user"];
   updatedAt?: string;
 }
 

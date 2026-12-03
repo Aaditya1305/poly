@@ -1,7 +1,7 @@
 import { detectContexts, resolvePrimaryContext } from "../detector/tree-walker.js";
 import type { BaseEngine } from "../engines/base.js";
 import { engineRegistry } from "../engines/registry.js";
-import { parsePackageSpec } from "../purl/parser.js";
+import { formatPackageName, parsePackageSpec } from "../purl/parser.js";
 import { RegistryRouter } from "../registry/index.js";
 import { evaluateSandboxGate, injectSandboxFlags } from "../sandbox/index.js";
 import { enforcePackageFirewall } from "../security/index.js";
@@ -29,10 +29,11 @@ export class PolyDispatcher {
   async add(packageInput: string, options?: DispatcherOptions): Promise<ExecutionResult> {
     const cwd = options?.cwd ?? process.cwd();
     const pkg = parsePackageSpec(packageInput, { isDev: options?.isDev });
+    const fullPkgName = formatPackageName(pkg);
 
     // 1. Resolve ecosystem if not explicitly prefixed
     if (!pkg.ecosystem) {
-      pkg.ecosystem = await this.resolveEcosystemForPackage(pkg.name, cwd, options?.agent);
+      pkg.ecosystem = await this.resolveEcosystemForPackage(fullPkgName, cwd, options?.agent);
     }
 
     // 2. Pre-flight Live Supply-Chain & License Firewall
@@ -56,7 +57,7 @@ export class PolyDispatcher {
       });
       if (gate.blocked) {
         throw new Error(
-          `[SECURITY GATE] Package '${pkg.name}' was blocked by Poly supply-chain sandbox.\n` +
+          `[SECURITY GATE] Package '${fullPkgName}' was blocked by Poly supply-chain sandbox.\n` +
             `Reason: ${gate.details}\n` +
             `Remediation: ${gate.remediation}`,
         );
@@ -65,14 +66,13 @@ export class PolyDispatcher {
 
     // 3. Select native engine (lazy-loading only the needed ecosystem adapter)
     await engineRegistry.ensureLoaded(pkg.ecosystem);
-    await engineRegistry.ensureLoaded(pkg.ecosystem);
     const engine = this.getEngineForEcosystem(pkg.ecosystem, cwd);
     const { command, args } = engine.resolveAddArgs(pkg);
     const routedArgs = this.registryRouter.injectCliFlags(pkg.ecosystem, args, cwd);
     const routedEnv = this.registryRouter.injectEnvironmentVariables(pkg.ecosystem, cwd);
 
     // 4. Inject Sandbox Flags (e.g. --ignore-scripts)
-    const finalArgs = injectSandboxFlags(pkg.ecosystem, command, routedArgs, pkg.name, {
+    const finalArgs = injectSandboxFlags(pkg.ecosystem, command, routedArgs, fullPkgName, {
       enabled: isSandboxed,
       allowScripts: options?.allowScripts,
     });
@@ -93,7 +93,7 @@ export class PolyDispatcher {
       env: routedEnv,
     });
     if (result.exitCode === 0 && !options?.silent && !options?.agent) {
-      logSuccess(`Added ${pkg.name} (${pkg.ecosystem}) via ${engine.name}`, result.durationMs);
+      logSuccess(`Added ${fullPkgName} (${pkg.ecosystem}) via ${engine.name}`, result.durationMs);
     }
 
     return result;
@@ -105,9 +105,10 @@ export class PolyDispatcher {
   async remove(packageInput: string, options?: DispatcherOptions): Promise<ExecutionResult> {
     const cwd = options?.cwd ?? process.cwd();
     const pkg = parsePackageSpec(packageInput);
+    const fullPkgName = formatPackageName(pkg);
 
     if (!pkg.ecosystem) {
-      pkg.ecosystem = await this.resolveEcosystemForPackage(pkg.name, cwd);
+      pkg.ecosystem = await this.resolveEcosystemForPackage(fullPkgName, cwd);
     }
 
     await engineRegistry.ensureLoaded(pkg.ecosystem);
@@ -124,7 +125,7 @@ export class PolyDispatcher {
 
     const result = await engine.execute(command, args, cwd, options);
     if (result.exitCode === 0 && !options?.silent) {
-      logSuccess(`Removed ${pkg.name} (${pkg.ecosystem}) via ${engine.name}`, result.durationMs);
+      logSuccess(`Removed ${fullPkgName} (${pkg.ecosystem}) via ${engine.name}`, result.durationMs);
     }
 
     return result;
@@ -211,8 +212,9 @@ export class PolyDispatcher {
 
     if (packageInput) {
       const pkg = parsePackageSpec(packageInput);
+      const fullPkgName = formatPackageName(pkg);
       if (!pkg.ecosystem) {
-        pkg.ecosystem = await this.resolveEcosystemForPackage(pkg.name, cwd, options?.agent);
+        pkg.ecosystem = await this.resolveEcosystemForPackage(fullPkgName, cwd, options?.agent);
       }
 
       await engineRegistry.ensureLoaded(pkg.ecosystem);
@@ -220,7 +222,7 @@ export class PolyDispatcher {
       const { command, args } = engine.resolveUpdateArgs(pkg);
       const routedArgs = this.registryRouter.injectCliFlags(pkg.ecosystem, args, cwd);
       const routedEnv = this.registryRouter.injectEnvironmentVariables(pkg.ecosystem, cwd);
-      const finalArgs = injectSandboxFlags(pkg.ecosystem, command, routedArgs, pkg.name, {
+      const finalArgs = injectSandboxFlags(pkg.ecosystem, command, routedArgs, fullPkgName, {
         enabled: isSandboxed,
         allowScripts: options?.allowScripts,
       });
@@ -235,7 +237,10 @@ export class PolyDispatcher {
       });
 
       if (result.exitCode === 0 && !options?.silent && !options?.agent) {
-        logSuccess(`Updated ${pkg.name} (${pkg.ecosystem}) via ${engine.name}`, result.durationMs);
+        logSuccess(
+          `Updated ${fullPkgName} (${pkg.ecosystem}) via ${engine.name}`,
+          result.durationMs,
+        );
       }
 
       return [result];

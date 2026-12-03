@@ -18,14 +18,20 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      attestations: write
 
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.4.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+
+      - name: Run Python SDK Tests
+        env:
+          PYTHONPATH: sdks/python/src
+        run: python -B -m unittest discover -s sdks/python/tests -v
 
       - name: Install build & twine
         run: pip install build twine
@@ -34,9 +40,27 @@ jobs:
         run: |
           cd sdks/python
           python -m build
+          python -m twine check dist/*
 
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      - name: Attest Python Distribution Provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'sdks/python/dist/*'
+
+      - name: Publish to PyPI (OIDC Trusted Publishing)
+        if: env.HAS_PYPI_TOKEN != 'true'
+        env:
+          HAS_PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN != '' }}
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: sdks/python/dist/
+          skip-existing: true
+
+      - name: Publish to PyPI (API Token fallback)
+        if: env.HAS_PYPI_TOKEN == 'true'
+        env:
+          HAS_PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN != '' }}
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: sdks/python/dist/
           password: ${{ secrets.PYPI_API_TOKEN }}

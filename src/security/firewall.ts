@@ -1,3 +1,4 @@
+import { formatPackageName } from "../purl/parser.js";
 import type { Ecosystem, PackageSpec } from "../types.js";
 import { loadWorkspaceConfig } from "../workspace/config.js";
 import { fetchRegistryMetadata } from "./registry.js";
@@ -81,12 +82,18 @@ export class SupplyChainFirewall {
     const allowUntested = options?.allowUntested ?? false;
 
     const ecosystem: Ecosystem = pkg.ecosystem || "npm";
-    const meta = await fetchRegistryMetadata(ecosystem, pkg.name);
+    const fullName = formatPackageName(pkg);
+    const meta = await fetchRegistryMetadata(ecosystem, fullName, 2500, {
+      workspaceDir: cwd,
+      registryUrl: options?.registryUrl,
+      authToken: options?.authToken,
+      airGapped: options?.airGapped,
+    });
 
     // If registry query failed or offline, fail-open gracefully with unconstrained target version
     if (!meta || Object.keys(meta.versions).length === 0) {
       return {
-        package: pkg.name,
+        package: fullName,
         ecosystem,
         requestedVersion: pkg.version,
         effectiveVersion: pkg.version || "latest",
@@ -133,7 +140,7 @@ export class SupplyChainFirewall {
             // Brand new package with zero versions older than quarantine window
             blocked = true;
             blockCode = "QUARANTINE_VIOLATION";
-            blockReason = `Package '${pkg.name}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold) with no prior versions mature enough to rollback.`;
+            blockReason = `Package '${fullName}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold) with no prior versions mature enough to rollback.`;
             remediation =
               "Pass '--allow-untested' to bypass the 24-hour quarantine window, or wait until the package matures.";
           }
@@ -141,7 +148,7 @@ export class SupplyChainFirewall {
           // Block mode
           blocked = true;
           blockCode = "QUARANTINE_VIOLATION";
-          blockReason = `Package '${pkg.name}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold).`;
+          blockReason = `Package '${fullName}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold).`;
           remediation =
             "Pass '--allow-untested' to bypass the 24-hour quarantine window, or use a mature pinned version.";
         }
@@ -173,7 +180,7 @@ export class SupplyChainFirewall {
         if (onLicenseViolation === "block") {
           blocked = true;
           blockCode = "LICENSE_VIOLATION";
-          blockReason = `Package '${pkg.name}@${targetVersion}' ${reasonDetail}.`;
+          blockReason = `Package '${fullName}@${targetVersion}' ${reasonDetail}.`;
           remediation =
             "Select an alternative package with an approved permissive license (e.g. MIT, Apache-2.0, BSD), or modify [security.licenses] in poly.toml.";
         }
@@ -181,7 +188,7 @@ export class SupplyChainFirewall {
     }
 
     return {
-      package: pkg.name,
+      package: fullName,
       ecosystem,
       requestedVersion: pkg.version,
       effectiveVersion: targetVersion,

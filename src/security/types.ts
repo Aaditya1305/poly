@@ -21,6 +21,9 @@ export interface FirewallOptions {
   deniedLicenses?: string[];
   onLicenseViolation?: "block" | "warn";
   cwd?: string;
+  registryUrl?: string;
+  authToken?: string;
+  airGapped?: boolean;
 }
 
 export interface FirewallEvaluation {

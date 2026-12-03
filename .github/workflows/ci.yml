@@ -10,8 +10,9 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         node-version: [20.x, 22.x]
 
     steps:
@@ -19,10 +20,10 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node-version }}
 
@@ -37,3 +38,83 @@ jobs:
 
       - name: Run Test Suite
         run: npm test
+
+  python-sdk:
+    name: Python SDK Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Run Python SDK tests
+        env:
+          PYTHONPATH: sdks/python/src
+        run: python -B -m unittest discover -s sdks/python/tests -v
+
+  live-mcp-and-coverage:
+    name: Live MCP, Policy Integration & Coverage Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Run Test Suite with Coverage Threshold
+        run: >-
+          npx tsx --test --experimental-test-coverage
+          --test-coverage-lines=55 --test-coverage-exclude="tests/**"
+          tests/*.test.ts
+
+      - name: Verify Live MCP Server & Enterprise HA Integration
+        run: |
+          npx tsx --test tests/mcp.test.ts tests/phase4-cache-osv-opa.test.ts tests/phase5-ha-proxy-devpulse.test.ts
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { spawn } from "node:child_process";
+            const child = spawn("node", ["dist/cli.js", "mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+            let out = "";
+            child.stdout.on("data", (d) => { out += d.toString(); });
+            child.stdin.write(JSON.stringify({
+              jsonrpc: "2.0", id: 1, method: "initialize", params: {}
+            }) + "\n");
+            child.stdin.write(JSON.stringify({
+              jsonrpc: "2.0", id: 2, method: "tools/list", params: {}
+            }) + "\n");
+            await new Promise((r) => setTimeout(r, 1200));
+            child.kill();
+            assert.match(out, /poly-mcp/);
+            assert.match(out, /"id":2/);
+          '
+
+  security:
+    name: Supply-Chain & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run OSV Dependency Vulnerability Scan
+        run: |
+          curl -sSfL -o /tmp/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner scan source -r .
+
+      - name: Run Gitleaks Secret Scan
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --redact --no-banner

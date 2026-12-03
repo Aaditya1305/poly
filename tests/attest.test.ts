@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -81,6 +82,49 @@ test("AttestationEngine - In-Toto SLSA v1.0 & DSSE Cryptographic Signing", async
     assert.equal(res.signatureVerified, false);
     assert.equal(res.valid, false);
   });
+
+  await t.test(
+    "rejects subject paths escaping workspaceDir via traversal, absolute, or prefix escape",
+    () => {
+      const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-attest-trav-"));
+      const wsDir = path.join(parentDir, "ws");
+      const siblingDir = path.join(parentDir, "ws-sibling");
+      fs.mkdirSync(wsDir, { recursive: true });
+      fs.mkdirSync(siblingDir, { recursive: true });
+
+      const outsideFile = path.join(parentDir, "outside.txt");
+      const siblingFile = path.join(siblingDir, "secret.txt");
+      fs.writeFileSync(outsideFile, "outside-secret");
+      fs.writeFileSync(siblingFile, "sibling-secret");
+      const outsideHash = crypto.createHash("sha256").update("outside-secret").digest("hex");
+      const siblingHash = crypto.createHash("sha256").update("sibling-secret").digest("hex");
+
+      try {
+        const baseStatement = engine.generateStatement({ workspaceDir: tmpDir });
+        for (const [evilName, evilHash] of [
+          ["../outside.txt", outsideHash],
+          ["../ws-sibling/secret.txt", siblingHash],
+          [outsideFile, outsideHash],
+        ] as const) {
+          const statement = {
+            ...baseStatement,
+            subject: [{ name: evilName, digest: { sha256: evilHash } }],
+          };
+          const envelope = engine.signStatement(statement, privateKey);
+          const res = engine.verifyEnvelope(envelope, publicKey, wsDir);
+
+          assert.equal(res.signatureVerified, true);
+          assert.equal(res.subjectsVerified, false);
+          assert.equal(res.valid, false);
+          assert.equal(res.subjectResults.length, 1);
+          assert.equal(res.subjectResults[0].matches, false);
+          assert.equal(res.subjectResults[0].actualHash, undefined);
+        }
+      } finally {
+        fs.rmSync(parentDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   // Cleanup
   fs.rmSync(tmpDir, { recursive: true, force: true });

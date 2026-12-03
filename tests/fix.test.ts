@@ -32,7 +32,8 @@ test("SecurityAutoHealer - Manifest Patching & Remediation", async (t) => {
     // If OSV found CVEs for lodash 4.17.15, it patches it
     if (report.remediated.length > 0) {
       const updated = JSON.parse(fs.readFileSync(pkgJsonPath, "utf-8"));
-      assert.ok(updated.dependencies.lodash.includes("4.17.21"));
+      assert.notEqual(updated.dependencies.lodash, "4.17.15");
+      assert.match(updated.dependencies.lodash, /^\^4\.(17\.2[1-9]|1[89]\.\d+|[2-9]\d\.\d+)/);
     }
 
     fs.rmSync(tmpDir, { recursive: true, force: true });

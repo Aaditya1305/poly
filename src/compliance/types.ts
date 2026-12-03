@@ -135,7 +135,12 @@ export interface AttestationVerificationResult {
 }
 
 export interface PolicyViolation {
-  rule: "LICENSE_DENIED" | "LICENSE_NOT_ALLOWED" | "CVE_THRESHOLD_EXCEEDED" | "LOCKFILE_DRIFT";
+  rule:
+    | "LICENSE_DENIED"
+    | "LICENSE_NOT_ALLOWED"
+    | "CVE_THRESHOLD_EXCEEDED"
+    | "LOCKFILE_DRIFT"
+    | `OPA:${string}`;
   packageName?: string;
   severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   message: string;
@@ -147,4 +152,5 @@ export interface PolicyEvaluationReport {
   totalPackagesChecked: number;
   deniedLicenseCount: number;
   cveViolationCount: number;
+  opaEngine?: "opa-cli" | "builtin-rego";
 }

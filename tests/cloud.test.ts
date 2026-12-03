@@ -92,12 +92,9 @@ test("Poly Cloud Config & Credentials Storage", async (t) => {
     assert.equal(fromCli?.workspace, "cli-ws");
 
     // Cleanup env
-    // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-    delete process.env.POLY_CACHE_URL;
-    // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-    delete process.env.POLY_CACHE_TOKEN;
-    // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-    delete process.env.POLY_CACHE_WORKSPACE;
+    Reflect.deleteProperty(process.env, "POLY_CACHE_URL");
+    Reflect.deleteProperty(process.env, "POLY_CACHE_TOKEN");
+    Reflect.deleteProperty(process.env, "POLY_CACHE_WORKSPACE");
     deleteUserConfig(customConfigPath);
   });
 
@@ -115,33 +112,28 @@ test("Git Branch Detection & CLI Formatters", async (t) => {
     ] as const;
     const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     for (const k of keys) {
-      // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-      delete process.env[k];
+      Reflect.deleteProperty(process.env, k);
     }
 
     try {
       process.env.POLY_CACHE_BRANCH = "feat/custom-cache-branch";
       assert.equal(getCurrentGitBranch(), "feat/custom-cache-branch");
-      // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-      delete process.env.POLY_CACHE_BRANCH;
+      Reflect.deleteProperty(process.env, "POLY_CACHE_BRANCH");
 
       process.env.GITHUB_HEAD_REF = "feat/pr-head";
       assert.equal(getCurrentGitBranch(), "feat/pr-head");
-      // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-      delete process.env.GITHUB_HEAD_REF;
+      Reflect.deleteProperty(process.env, "GITHUB_HEAD_REF");
 
       process.env.GITHUB_REF_NAME = "main-ci";
       assert.equal(getCurrentGitBranch(), "main-ci");
-      // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-      delete process.env.GITHUB_REF_NAME;
+      Reflect.deleteProperty(process.env, "GITHUB_REF_NAME");
 
       const branch = getCurrentGitBranch();
       assert.ok(typeof branch === "string" && branch.length > 0);
     } finally {
       for (const k of keys) {
         if (saved[k] === undefined) {
-          // biome-ignore lint/performance/noDelete: process.env requires delete in Node.js
-          delete process.env[k];
+          Reflect.deleteProperty(process.env, k);
         } else {
           process.env[k] = saved[k];
         }
@@ -165,6 +157,8 @@ test("Git Branch Detection & CLI Formatters", async (t) => {
 });
 
 test("PolyCloudClient & CLI Commands with Simulated Poly Cloud Server", async (t) => {
+  const prevBackend = process.env.POLY_KEYCHAIN_BACKEND;
+  process.env.POLY_KEYCHAIN_BACKEND = "encrypted-file";
   let serverPort = 0;
   const uploadedArtifacts = new Map<string, Buffer>();
 
@@ -394,6 +388,11 @@ test("PolyCloudClient & CLI Commands with Simulated Poly Cloud Server", async (t
   });
 
   // Teardown mock server & files
+  if (prevBackend === undefined) {
+    Reflect.deleteProperty(process.env, "POLY_KEYCHAIN_BACKEND");
+  } else {
+    process.env.POLY_KEYCHAIN_BACKEND = prevBackend;
+  }
   server.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

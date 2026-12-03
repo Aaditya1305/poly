@@ -1,3 +1,4 @@
+import { encodeNpmPackageName } from "../security/registry.js";
 import type { DetectedScript, LifecycleHook, SandboxScanResult } from "./types.js";
 
 const DANGEROUS_PATTERNS: Array<{ regex: RegExp; reason: string; risk: "medium" | "critical" }> = [
@@ -74,7 +75,7 @@ export async function scanPackageLifecycleScripts(
   const isAllowed = options?.allowScripts?.includes(pkgName) ?? false;
 
   try {
-    const registryUrl = `https://registry.npmjs.org/${encodeURIComponent(pkgName)}`;
+    const registryUrl = `https://registry.npmjs.org/${encodeNpmPackageName(pkgName)}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2000);
 

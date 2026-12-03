@@ -10,6 +10,7 @@ import {
   saveUserConfig,
 } from "./config.js";
 import { getCurrentGitBranch } from "./git.js";
+import { exchangeOidcCode, verifyOidcJwt } from "./oidc.js";
 import type { CacheStatusReport, UserCloudConfig } from "./types.js";
 
 export function formatBytes(bytes: number): string {
@@ -33,6 +34,90 @@ export function renderProgressBar(percent: number, width = 20): string {
   const filled = Math.max(0, Math.min(width, Math.round((percent / 100) * width)));
   const empty = width - filled;
   return `[${"█".repeat(filled)}${"░".repeat(empty)}]`;
+}
+
+export async function handleOidcLogin(options: {
+  url: string;
+  workspace?: string;
+  tenantId?: string;
+  idToken?: string;
+  tokenEndpoint?: string;
+  clientId?: string;
+  code?: string;
+  redirectUri?: string;
+  codeVerifier?: string;
+  jwksUri?: string;
+  jwks?: { keys: Array<Record<string, unknown>> };
+  expectedIssuer?: string;
+  expectedAudience?: string;
+  customConfigPath?: string;
+}): Promise<boolean> {
+  const apiUrl = options.url.replace(/\/+$/, "");
+  let rawToken = options.idToken?.trim();
+
+  if (!rawToken && options.code && options.tokenEndpoint && options.clientId) {
+    const exchanged = await exchangeOidcCode({
+      tokenEndpoint: options.tokenEndpoint,
+      clientId: options.clientId,
+      code: options.code,
+      redirectUri: options.redirectUri || "http://127.0.0.1:8787/callback",
+      codeVerifier: options.codeVerifier || "",
+    });
+    rawToken = exchanged.idToken || exchanged.accessToken;
+  }
+
+  if (!rawToken) {
+    logError("Missing OIDC token or authorization code.");
+    return false;
+  }
+
+  const verified = await verifyOidcJwt(rawToken, {
+    jwksUri: options.jwksUri,
+    jwks: options.jwks,
+    expectedIssuer: options.expectedIssuer,
+    expectedAudience: options.expectedAudience,
+    expectedTenantId: options.tenantId,
+  });
+
+  if (!verified.valid || !verified.claims) {
+    logError(verified.error || "OIDC token verification failed.");
+    return false;
+  }
+
+  const tenantId = verified.claims.tenantId || options.tenantId;
+  const workspace = options.workspace || verified.claims.workspace || "default";
+  const client = new PolyCloudClient({
+    apiUrl,
+    token: rawToken,
+    workspace,
+    tenantId,
+  });
+
+  let finalToken = rawToken;
+  const exchange = await client.authenticateOidc({ idToken: rawToken, tenantId, workspace });
+  if (exchange.ok && exchange.sessionToken) {
+    finalToken = exchange.sessionToken;
+  }
+
+  saveUserConfig(
+    {
+      apiUrl,
+      token: finalToken,
+      workspace,
+      tenantId,
+      authMethod: "oidc",
+      expiresAt: new Date(verified.claims.exp * 1000).toISOString(),
+      user: {
+        name: verified.claims.name || verified.claims.sub,
+        email: verified.claims.email,
+        role: verified.claims.roles[0] || "developer",
+        roles: verified.claims.roles,
+      },
+    },
+    options.customConfigPath,
+  );
+  logSuccess(`Authenticated via OIDC for tenant '${tenantId || workspace}'.`);
+  return true;
 }
 
 /**

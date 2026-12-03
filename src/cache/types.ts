@@ -22,10 +22,17 @@ export interface CacheResult {
   storageBackend: "local" | "s3" | "r2" | "remote";
 }
 
+export interface CacheSaveOptions {
+  tag?: string;
+  baseDir?: string;
+  chunkSizeBytes?: number;
+  format?: "tar.zst" | "tar.gz" | "json.gz";
+}
+
 export interface CacheStorageAdapter {
   readonly backend: "local" | "s3" | "r2" | "remote";
   hasKey(key: string): Promise<boolean>;
-  save(key: string, sourceDirectories: string[], options?: { tag?: string }): Promise<CacheResult>;
+  save(key: string, sourceDirectories: string[], options?: CacheSaveOptions): Promise<CacheResult>;
   restore(key: string, targetBaseDir: string): Promise<CacheResult>;
   clean(options?: { branch?: string }): Promise<{ removedKeys: number; freedBytes: number }>;
 }

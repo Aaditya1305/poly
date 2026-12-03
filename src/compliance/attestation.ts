@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { detectContexts } from "../detector/tree-walker.js";
+import { resolveContainedPath } from "../path-safety.js";
 import { resolveWorkspaceMembers } from "../workspace/config.js";
 import type {
   AttestationVerificationResult,
@@ -113,29 +114,40 @@ export class AttestationEngine {
   }
 
   /**
+   * Encodes payload type and body using the DSSE Pre-Authentication Encoding (PAE):
+   * "DSSEv1 " + len(type) + " " + type + " " + len(body) + " " + body
+   */
+  private encodeDssePae(payloadType: string, payloadBuffer: Buffer): Buffer {
+    const header = `DSSEv1 ${Buffer.byteLength(payloadType, "utf-8")} ${payloadType} ${payloadBuffer.length} `;
+    return Buffer.concat([Buffer.from(header, "utf-8"), payloadBuffer]);
+  }
+
+  /**
    * Cryptographically signs an in-toto statement and packages into a DSSE envelope.
-   * Supports Ed25519 and RSA private keys.
+   * Supports Ed25519 and RSA private keys using standard DSSE PAE.
    */
   signStatement(
     statement: InTotoStatement,
     privateKeyPem: string,
     keyId = "poly-attest-key-1",
   ): DsseEnvelope {
+    const payloadType = "application/vnd.in-toto+json";
     const payloadStr = JSON.stringify(statement);
     const payloadBuffer = Buffer.from(payloadStr, "utf-8");
     const payloadBase64 = payloadBuffer.toString("base64");
+    const paeBytes = this.encodeDssePae(payloadType, payloadBuffer);
 
-    // Determine key type and sign using KeyObject
+    // Determine key type and sign PAE bytes using KeyObject
     const keyObj = crypto.createPrivateKey(privateKeyPem);
     let signatureBuffer: Buffer;
     if (keyObj.asymmetricKeyType === "ed25519") {
-      signatureBuffer = crypto.sign(null, payloadBuffer, keyObj);
+      signatureBuffer = crypto.sign(null, paeBytes, keyObj);
     } else {
-      signatureBuffer = crypto.sign("sha256", payloadBuffer, keyObj);
+      signatureBuffer = crypto.sign("sha256", paeBytes, keyObj);
     }
 
     return {
-      payloadType: "application/vnd.in-toto+json",
+      payloadType,
       payload: payloadBase64,
       signatures: [
         {
@@ -147,7 +159,7 @@ export class AttestationEngine {
   }
 
   /**
-   * Verifies DSSE signature and artifact hashes against on-disk subjects.
+   * Verifies DSSE signature(s) over PAE and artifact hashes against on-disk subjects.
    */
   verifyEnvelope(
     envelope: DsseEnvelope,
@@ -181,17 +193,23 @@ export class AttestationEngine {
       };
     }
 
-    // Verify first signature
-    const sig = envelope.signatures[0];
-    const sigBuffer = Buffer.from(sig.sig, "base64");
+    const payloadType = envelope.payloadType || "application/vnd.in-toto+json";
+    const paeBytes = this.encodeDssePae(payloadType, payloadBuffer);
 
     let signatureVerified = false;
     try {
       const pubKeyObj = crypto.createPublicKey(publicKeyPem);
-      if (pubKeyObj.asymmetricKeyType === "ed25519") {
-        signatureVerified = crypto.verify(null, payloadBuffer, pubKeyObj, sigBuffer);
-      } else {
-        signatureVerified = crypto.verify("sha256", payloadBuffer, pubKeyObj, sigBuffer);
+      for (const sig of envelope.signatures) {
+        if (!sig?.sig) continue;
+        const sigBuffer = Buffer.from(sig.sig, "base64");
+        const ok =
+          pubKeyObj.asymmetricKeyType === "ed25519"
+            ? crypto.verify(null, paeBytes, pubKeyObj, sigBuffer)
+            : crypto.verify("sha256", paeBytes, pubKeyObj, sigBuffer);
+        if (ok) {
+          signatureVerified = true;
+          break;
+        }
       }
     } catch (e) {
       return {
@@ -219,11 +237,26 @@ export class AttestationEngine {
     // Verify subjects against on-disk files if workspaceDir provided
     const subjectResults: AttestationVerificationResult["subjectResults"] = [];
     let subjectsVerified = true;
+    let subjectError: string | undefined;
 
     if (workspaceDir) {
       const wsDir = path.resolve(workspaceDir);
-      for (const s of statement.subject) {
-        const filePath = path.join(wsDir, s.name);
+      for (const s of statement.subject ?? []) {
+        let filePath: string;
+        try {
+          filePath = resolveContainedPath(wsDir, s.name);
+        } catch (err) {
+          subjectsVerified = false;
+          subjectError ??= err instanceof Error ? err.message : String(err);
+          subjectResults.push({
+            name: s.name,
+            expectedHash: s.digest.sha256,
+            actualHash: undefined,
+            matches: false,
+          });
+          continue;
+        }
+
         if (!fs.existsSync(filePath)) {
           subjectsVerified = false;
           subjectResults.push({
@@ -256,6 +289,7 @@ export class AttestationEngine {
       subjectsVerified: workspaceDir ? subjectsVerified : true,
       subjectResults,
       statement,
+      ...(subjectError ? { error: subjectError } : {}),
     };
   }
 

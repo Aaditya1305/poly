@@ -3,9 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import zlib from "node:zlib";
 import { LocalDiskAdapter } from "../src/cache/adapter.js";
 import { computeCacheKey } from "../src/cache/key.js";
 import { PolyCacheManager } from "../src/cache/manager.js";
+import { RemoteCloudAdapter } from "../src/cache/remote.js";
+import type { PolyCloudClient } from "../src/cloud/client.js";
 
 test("Cache Key Generation", async (t) => {
   await t.test("computes deterministic cache key including platform and arch", () => {
@@ -99,5 +102,83 @@ test("LocalDiskAdapter & CacheManager Save / Restore", async (t) => {
 
     fs.rmSync(cacheStorageDir, { recursive: true, force: true });
     fs.rmSync(workspaceDir, { recursive: true, force: true });
+  });
+});
+
+test("RemoteCloudAdapter.restore - Path Traversal Guards", async (t) => {
+  function makeMockAdapter(entries: Array<{ path: string; data: string; mode?: number }>) {
+    const payload = zlib.gzipSync(Buffer.from(JSON.stringify(entries), "utf8"));
+    const mockClient = {
+      download: async () => payload,
+      hasKey: async () => true,
+      upload: async () => true,
+      purge: async () => ({ deletedCount: 0, freedBytes: 0 }),
+    } as unknown as PolyCloudClient;
+    return new RemoteCloudAdapter(mockClient);
+  }
+
+  await t.test(
+    "rejects parent directory traversal (..), absolute paths, and prefix escapes",
+    async () => {
+      const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-remote-sec-"));
+      const targetDir = path.join(parentDir, "ws");
+      const siblingDir = path.join(parentDir, "ws-evil");
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.mkdirSync(siblingDir, { recursive: true });
+
+      const cases = [
+        "../escaped.txt",
+        "nested/../../escaped.txt",
+        "../ws-evil/prefix-escape.txt",
+        "/etc/poly-abs-escape.txt",
+        "C:\\poly-win-escape.txt",
+        ".",
+      ];
+
+      try {
+        for (const maliciousPath of cases) {
+          const adapter = makeMockAdapter([
+            { path: "node_modules/good/index.js", data: Buffer.from("ok").toString("base64") },
+            { path: maliciousPath, data: Buffer.from("pwned").toString("base64") },
+          ]);
+
+          const res = await adapter.restore("bad-key", targetDir);
+          assert.equal(res.hit, false, `Expected restore to reject path '${maliciousPath}'`);
+          assert.equal(
+            fs.existsSync(path.join(targetDir, "node_modules/good/index.js")),
+            false,
+            "Atomic validation should prevent partial writes when any entry is unsafe",
+          );
+        }
+
+        assert.equal(fs.existsSync(path.join(parentDir, "escaped.txt")), false);
+        assert.equal(fs.existsSync(path.join(siblingDir, "prefix-escape.txt")), false);
+      } finally {
+        fs.rmSync(parentDir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  await t.test("allows valid nested relative paths inside targetBaseDir", async () => {
+    const targetDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-remote-valid-"));
+    try {
+      const adapter = makeMockAdapter([
+        {
+          path: "node_modules/@types/node/index.d.ts",
+          data: Buffer.from("// ok").toString("base64"),
+        },
+      ]);
+      const res = await adapter.restore("good-key", targetDir);
+      assert.equal(res.hit, true);
+      assert.equal(
+        fs.readFileSync(
+          path.join(targetDir, "node_modules", "@types", "node", "index.d.ts"),
+          "utf8",
+        ),
+        "// ok",
+      );
+    } finally {
+      fs.rmSync(targetDir, { recursive: true, force: true });
+    }
   });
 });

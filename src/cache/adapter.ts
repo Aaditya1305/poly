@@ -1,18 +1,39 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { CacheResult, CacheStorageAdapter } from "./types.js";
+import {
+  ContentAddressedChunkStore,
+  buildTarBuffer,
+  compressArchiveBuffer,
+  decompressArchiveBuffer,
+  extractTarBuffer,
+} from "./archive.js";
+import type { CacheResult, CacheSaveOptions, CacheStorageAdapter } from "./types.js";
+
+export interface LocalDiskAdapterOptions {
+  customRootDir?: string;
+  contentAddressed?: boolean;
+  chunkSizeBytes?: number;
+}
 
 /**
  * High-speed local filesystem storage adapter.
+ * Supports both direct directory copies and content-addressed chunked tar+zstd archives.
  */
 export class LocalDiskAdapter implements CacheStorageAdapter {
   readonly backend = "local" as const;
   private cacheRootDir: string;
+  private readonly contentAddressed: boolean;
+  private readonly chunkStore?: ContentAddressedChunkStore;
 
-  constructor(customRootDir?: string) {
-    if (customRootDir) {
-      this.cacheRootDir = customRootDir;
+  constructor(customRootDirOrOpts?: string | LocalDiskAdapterOptions) {
+    const opts: LocalDiskAdapterOptions =
+      typeof customRootDirOrOpts === "string"
+        ? { customRootDir: customRootDirOrOpts }
+        : (customRootDirOrOpts ?? {});
+
+    if (opts.customRootDir) {
+      this.cacheRootDir = opts.customRootDir;
     } else {
       const home = os.homedir();
       this.cacheRootDir =
@@ -24,6 +45,15 @@ export class LocalDiskAdapter implements CacheStorageAdapter {
     if (!fs.existsSync(this.cacheRootDir)) {
       fs.mkdirSync(this.cacheRootDir, { recursive: true });
     }
+
+    this.contentAddressed = Boolean(opts.contentAddressed);
+    if (this.contentAddressed) {
+      this.chunkStore = new ContentAddressedChunkStore(this.cacheRootDir, opts.chunkSizeBytes);
+    }
+  }
+
+  getChunkStore(): ContentAddressedChunkStore | undefined {
+    return this.chunkStore;
   }
 
   getRootDir(): string {
@@ -31,12 +61,32 @@ export class LocalDiskAdapter implements CacheStorageAdapter {
   }
 
   async hasKey(key: string): Promise<boolean> {
+    if (this.chunkStore?.hasManifest(key)) return true;
     const keyDir = path.join(this.cacheRootDir, key);
     return fs.existsSync(keyDir);
   }
 
-  async save(key: string, sourceDirectories: string[]): Promise<CacheResult> {
+  async save(
+    key: string,
+    sourceDirectories: string[],
+    options?: CacheSaveOptions,
+  ): Promise<CacheResult> {
     const start = performance.now();
+
+    if (this.contentAddressed && this.chunkStore) {
+      const tarBuf = buildTarBuffer(sourceDirectories, options?.baseDir);
+      const preferred = options?.format === "tar.gz" ? "tar.gz" : "tar.zst";
+      const { format, buffer } = compressArchiveBuffer(tarBuf, preferred);
+      this.chunkStore.saveBuffer(key, buffer, format);
+      return {
+        hit: true,
+        key,
+        durationMs: Math.round(performance.now() - start),
+        sizeBytes: buffer.length,
+        storageBackend: "local",
+      };
+    }
+
     const targetKeyDir = path.join(this.cacheRootDir, key);
 
     if (fs.existsSync(targetKeyDir)) {
@@ -51,7 +101,7 @@ export class LocalDiskAdapter implements CacheStorageAdapter {
       const baseName = path.basename(src);
       const dest = path.join(targetKeyDir, baseName);
 
-      fs.cpSync(src, dest, { recursive: true });
+      fs.cpSync(src, dest, { recursive: true, verbatimSymlinks: true });
       totalSizeBytes += this.calculateDirSize(dest);
     }
 
@@ -67,6 +117,22 @@ export class LocalDiskAdapter implements CacheStorageAdapter {
 
   async restore(key: string, targetBaseDir: string): Promise<CacheResult> {
     const start = performance.now();
+
+    if (this.chunkStore?.hasManifest(key)) {
+      const loaded = this.chunkStore.loadBuffer(key);
+      if (loaded) {
+        const { data } = decompressArchiveBuffer(loaded.buffer);
+        extractTarBuffer(data, targetBaseDir);
+        return {
+          hit: true,
+          key,
+          durationMs: Math.round(performance.now() - start),
+          sizeBytes: loaded.buffer.length,
+          storageBackend: "local",
+        };
+      }
+    }
+
     const sourceKeyDir = path.join(this.cacheRootDir, key);
 
     if (!fs.existsSync(sourceKeyDir)) {
@@ -89,7 +155,7 @@ export class LocalDiskAdapter implements CacheStorageAdapter {
         fs.rmSync(dest, { recursive: true, force: true });
       }
 
-      fs.cpSync(src, dest, { recursive: true });
+      fs.cpSync(src, dest, { recursive: true, verbatimSymlinks: true });
       totalSizeBytes += this.calculateDirSize(dest);
     }
 

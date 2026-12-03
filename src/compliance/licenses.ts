@@ -107,8 +107,8 @@ export class LicenseAuditor {
       }
     }
 
-    // Default clean fallback
-    return "MIT";
+    // Never guess a permissive license when metadata is absent
+    return "UNKNOWN";
   }
 
   private categorizeLicense(license: string): LicenseCategory {

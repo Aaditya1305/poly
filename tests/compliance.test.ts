@@ -70,14 +70,18 @@ test("SARIF Generator - Exports valid OASIS SARIF v2.1.0 log", () => {
   assert.equal(sarif.runs[0].results[0].level, "error");
 });
 
-test("License Auditor - Identifies permissive and copyleft licenses", () => {
+test("License Auditor - Returns UNKNOWN when metadata unavailable and Permissive when resolved", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-license-"));
   try {
     const webDir = path.join(tmpDir, "apps", "web");
-    fs.mkdirSync(webDir, { recursive: true });
+    fs.mkdirSync(path.join(webDir, "node_modules", "react"), { recursive: true });
     fs.writeFileSync(
       path.join(webDir, "package.json"),
-      '{"name":"web","dependencies":{"react":"18.3.1"}}',
+      '{"name":"web","dependencies":{"react":"18.3.1","uninstalled-pkg":"1.0.0"}}',
+    );
+    fs.writeFileSync(
+      path.join(webDir, "node_modules", "react", "package.json"),
+      '{"name":"react","version":"18.3.1","license":"MIT"}',
     );
     fs.writeFileSync(path.join(tmpDir, "poly.toml"), '[workspace]\nmembers = ["apps/web"]\n');
 
@@ -86,10 +90,14 @@ test("License Auditor - Identifies permissive and copyleft licenses", () => {
     const auditor = new LicenseAuditor();
     const report = auditor.scan(tmpDir, { deny: ["AGPL-3.0", "GPL-3.0"] });
 
-    assert.equal(report.totalPackages, 1);
+    assert.equal(report.totalPackages, 2);
     assert.equal(report.deniedCount, 0);
     assert.equal(report.isCompliant, true);
-    assert.equal(report.packages[0].category, "Permissive");
+    const reactInfo = report.packages.find((p) => p.packageName === "react");
+    const unknownInfo = report.packages.find((p) => p.packageName === "uninstalled-pkg");
+    assert.equal(reactInfo?.category, "Permissive");
+    assert.equal(unknownInfo?.license, "UNKNOWN");
+    assert.equal(unknownInfo?.category, "Unknown");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

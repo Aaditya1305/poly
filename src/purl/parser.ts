@@ -104,3 +104,10 @@ function parseStandardPurl(purl: string, isDev?: boolean): PackageSpec {
     isDev: isDev ?? false,
   };
 }
+
+/**
+ * Formats a PackageSpec into its full package identifier (preserving @scope/name).
+ */
+export function formatPackageName(pkg: Pick<PackageSpec, "namespace" | "name">): string {
+  return pkg.namespace ? `${pkg.namespace}/${pkg.name}` : pkg.name;
+}

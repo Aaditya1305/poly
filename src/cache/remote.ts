@@ -1,9 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import { PolyCloudClient, type PolyCloudClientOptions } from "../cloud/client.js";
 import { getCurrentGitBranch } from "../cloud/git.js";
-import type { CacheResult, CacheStorageAdapter } from "./types.js";
+import { resolveContainedPath } from "../path-safety.js";
+import {
+  buildTarBuffer,
+  compressArchiveBuffer,
+  decompressArchiveBuffer,
+  extractTarBuffer,
+  isTarBuffer,
+} from "./archive.js";
+import type { CacheResult, CacheSaveOptions, CacheStorageAdapter } from "./types.js";
 
 interface ArchiveEntry {
   path: string;
@@ -16,8 +23,11 @@ export class RemoteCloudAdapter implements CacheStorageAdapter {
   private client: PolyCloudClient;
 
   constructor(options: PolyCloudClientOptions | PolyCloudClient) {
-    if (options instanceof PolyCloudClient) {
-      this.client = options;
+    if (
+      options instanceof PolyCloudClient ||
+      ("download" in options && typeof options.download === "function")
+    ) {
+      this.client = options as PolyCloudClient;
     } else {
       this.client = new PolyCloudClient(options);
     }
@@ -34,22 +44,27 @@ export class RemoteCloudAdapter implements CacheStorageAdapter {
   async save(
     key: string,
     sourceDirectories: string[],
-    options?: { tag?: string },
+    options?: CacheSaveOptions,
   ): Promise<CacheResult> {
     const start = performance.now();
-    const entries: ArchiveEntry[] = [];
-    let totalSizeBytes = 0;
+    let compressedBuffer: Buffer;
 
-    for (const srcDir of sourceDirectories) {
-      if (!fs.existsSync(srcDir)) continue;
-      const baseName = path.basename(srcDir);
-      this.collectFiles(srcDir, baseName, entries);
+    if (options?.format === "json.gz") {
+      const entries: ArchiveEntry[] = [];
+      for (const srcDir of sourceDirectories) {
+        if (!fs.existsSync(srcDir)) continue;
+        const baseName = path.basename(srcDir);
+        this.collectFiles(srcDir, baseName, entries);
+      }
+      const payloadJson = JSON.stringify(entries);
+      compressedBuffer = (await import("node:zlib")).default.gzipSync(Buffer.from(payloadJson));
+    } else {
+      const tarBuf = buildTarBuffer(sourceDirectories, options?.baseDir);
+      const preferred = options?.format === "tar.gz" ? "tar.gz" : "tar.zst";
+      compressedBuffer = compressArchiveBuffer(tarBuf, preferred).buffer;
     }
 
-    const payloadJson = JSON.stringify(entries);
-    const compressedBuffer = zlib.gzipSync(Buffer.from(payloadJson));
-    totalSizeBytes = compressedBuffer.length;
-
+    const totalSizeBytes = compressedBuffer.length;
     const branch = options?.tag || getCurrentGitBranch();
     const durationMs = Math.round(performance.now() - start);
 
@@ -81,17 +96,28 @@ export class RemoteCloudAdapter implements CacheStorageAdapter {
     }
 
     try {
-      const decompressed = zlib.gunzipSync(buffer);
-      const entries = JSON.parse(decompressed.toString("utf8")) as ArchiveEntry[];
-
-      for (const entry of entries) {
-        const targetPath = path.join(targetBaseDir, entry.path);
-        const dir = path.dirname(targetPath);
-        if (!fs.existsSync(dir)) {
-          fs.mkdirSync(dir, { recursive: true });
+      const { data: decompressed } = decompressArchiveBuffer(buffer);
+      if (isTarBuffer(decompressed)) {
+        extractTarBuffer(decompressed, targetBaseDir);
+      } else {
+        const entries = JSON.parse(decompressed.toString("utf8")) as ArchiveEntry[];
+        if (!Array.isArray(entries)) {
+          throw new Error("Invalid cache archive format");
         }
-        const fileBuf = Buffer.from(entry.data, "base64");
-        fs.writeFileSync(targetPath, fileBuf, { mode: entry.mode });
+
+        const validatedEntries = entries.map((entry) => ({
+          targetPath: resolveContainedPath(targetBaseDir, entry.path),
+          entry,
+        }));
+
+        for (const { targetPath, entry } of validatedEntries) {
+          const dir = path.dirname(targetPath);
+          if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+          }
+          const fileBuf = Buffer.from(entry.data, "base64");
+          fs.writeFileSync(targetPath, fileBuf, { mode: entry.mode });
+        }
       }
 
       return {

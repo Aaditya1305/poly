@@ -1,3 +1,8 @@
+import {
+  type MtlsOptions,
+  ResilientHttpClient,
+  resolveProxyForUrl,
+} from "../network/resilient-http.js";
 import type {
   CachePurgeResult,
   CacheStatusReport,
@@ -7,29 +12,98 @@ import type {
 
 export interface PolyCloudClientOptions {
   apiUrl: string;
+  failoverUrls?: string[];
   token: string;
   workspace?: string;
+  tenantId?: string;
   timeoutMs?: number;
+  proxyUrl?: string;
+  mtls?: MtlsOptions;
 }
 
 export class PolyCloudClient {
   readonly apiUrl: string;
+  readonly failoverUrls: string[];
   readonly token: string;
   readonly workspace: string;
+  readonly tenantId?: string;
   readonly timeoutMs: number;
+  readonly resilientClient?: ResilientHttpClient;
 
   constructor(options: PolyCloudClientOptions) {
     this.apiUrl = options.apiUrl.replace(/\/+$/, "");
+    this.failoverUrls = (options.failoverUrls || []).map((u) => u.replace(/\/+$/, ""));
     this.token = options.token.trim();
     this.workspace = (options.workspace || "default").trim();
+    this.tenantId = options.tenantId?.trim() || undefined;
     this.timeoutMs = options.timeoutMs || 15000;
+    if (
+      options.proxyUrl ||
+      options.mtls ||
+      this.failoverUrls.length > 0 ||
+      resolveProxyForUrl(this.apiUrl)
+    ) {
+      this.resilientClient = new ResilientHttpClient({
+        proxyUrl: options.proxyUrl,
+        mtls: options.mtls,
+        timeoutMs: this.timeoutMs,
+      });
+    }
+  }
+
+  private getAllUrls(urlPath: string): string[] {
+    const sep = urlPath.includes("?") ? "&" : "?";
+    const suffix = `${urlPath}${sep}team=${encodeURIComponent(this.workspace)}`;
+    return [this.apiUrl, ...this.failoverUrls].map((base) => `${base}${suffix}`);
   }
 
   private getHeaders(): Record<string, string> {
     return {
       Authorization: `Bearer ${this.token}`,
       "x-poly-team": this.workspace,
+      ...(this.tenantId ? { "x-poly-tenant": this.tenantId } : {}),
     };
+  }
+
+  /**
+   * Exchanges a verified OIDC ID/access token with the Poly Cloud control plane for a scoped session.
+   */
+  async authenticateOidc(params: {
+    idToken: string;
+    tenantId?: string;
+    workspace?: string;
+  }): Promise<{ ok: boolean; sessionToken?: string; tenantId?: string; error?: string }> {
+    try {
+      const res = await fetch(`${this.apiUrl}/api/v1/auth/oidc/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(params.tenantId ? { "x-poly-tenant": params.tenantId } : {}),
+        },
+        body: JSON.stringify({
+          idToken: params.idToken,
+          workspace: params.workspace || this.workspace,
+          tenantId: params.tenantId || this.tenantId,
+        }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        return { ok: false, error: body.error || `OIDC login rejected (HTTP ${res.status})` };
+      }
+      const data = (await res.json()) as {
+        sessionToken?: string;
+        token?: string;
+        tenantId?: string;
+      };
+      return {
+        ok: true,
+        sessionToken: data.sessionToken || data.token || params.idToken,
+        tenantId: data.tenantId || params.tenantId || this.tenantId,
+      };
+    } catch (err: unknown) {
+      return { ok: false, error: (err as Error).message };
+    }
   }
 
   private getUrl(urlPath: string): string {
@@ -43,6 +117,17 @@ export class PolyCloudClient {
   async healthCheck(): Promise<{ ok: boolean; latencyMs: number; data?: CloudHealthResponse }> {
     const start = performance.now();
     try {
+      if (this.resilientClient) {
+        const res = await this.resilientClient.request(
+          [this.apiUrl, ...this.failoverUrls].map((b) => `${b}/api/v1/health`),
+          { method: "GET" },
+        );
+        return {
+          ok: true,
+          latencyMs: Math.round(performance.now() - start),
+          data: JSON.parse(res.body.toString("utf8")) as CloudHealthResponse,
+        };
+      }
       const res = await fetch(`${this.apiUrl}/api/v1/health`, {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -220,6 +305,14 @@ export class PolyCloudClient {
       if (options?.tag) headers["x-artifact-tag"] = options.tag;
       if (options?.durationMs !== undefined) {
         headers["x-artifact-duration"] = options.durationMs.toString();
+      }
+
+      if (this.resilientClient) {
+        const res = await this.resilientClient.request(
+          this.getAllUrls(`/v8/artifacts/${encodeURIComponent(hash)}`),
+          { method: "PUT", headers, body: data },
+        );
+        return res.statusCode >= 200 && res.statusCode < 300;
       }
 
       const res = await fetch(this.getUrl(`/v8/artifacts/${encodeURIComponent(hash)}`), {

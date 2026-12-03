@@ -5,7 +5,7 @@ import { resolveWorkspaceMembers } from "../workspace/config.js";
 import { LocalDiskAdapter } from "./adapter.js";
 import { computeCacheKey } from "./key.js";
 import { RemoteCloudAdapter } from "./remote.js";
-import type { CacheResult, CacheStorageAdapter } from "./types.js";
+import type { CacheResult, CacheSaveOptions, CacheStorageAdapter } from "./types.js";
 
 export class PolyCacheManager {
   private defaultAdapter: CacheStorageAdapter;
@@ -37,13 +37,22 @@ export class PolyCacheManager {
    */
   async save(
     workspaceDir: string,
-    options?: { key?: string; adapter?: CacheStorageAdapter; tag?: string },
+    options?: {
+      key?: string;
+      adapter?: CacheStorageAdapter;
+      tag?: string;
+      format?: CacheSaveOptions["format"];
+    },
   ): Promise<CacheResult> {
     const adapter = options?.adapter ?? this.defaultAdapter;
     const key = options?.key ?? computeCacheKey(workspaceDir);
     const targetDirs = this.discoverCacheableDirectories(workspaceDir);
 
-    return adapter.save(key, targetDirs, { tag: options?.tag });
+    return adapter.save(key, targetDirs, {
+      tag: options?.tag,
+      baseDir: workspaceDir,
+      format: options?.format,
+    });
   }
 
   /**

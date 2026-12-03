@@ -3,13 +3,22 @@ import { loadWorkspaceConfig } from "../workspace/config.js";
 import { verifyCompositeLockfile } from "../workspace/lockfile.js";
 import { CrossStackAuditor } from "./auditor.js";
 import { LicenseAuditor } from "./licenses.js";
-import type { PolicyEvaluationReport, PolicyViolation, VulnerabilitySeverity } from "./types.js";
+import { OpaPolicyEngine } from "./opa.js";
+import { OsvClient, type OsvClientOptions } from "./osv.js";
+import type {
+  AuditReport,
+  PolicyEvaluationReport,
+  PolicyViolation,
+  VulnerabilitySeverity,
+} from "./types.js";
 
 export interface PolicyOptions {
   deniedLicenses?: string[];
   allowedLicenses?: string[];
   failOnCveSeverity?: VulnerabilitySeverity;
   checkLockfileDrift?: boolean;
+  opaBundlePath?: string;
+  osvOptions?: OsvClientOptions;
 }
 
 export class PolicyEvaluator {
@@ -83,9 +92,12 @@ export class PolicyEvaluator {
     }
 
     // 3. Security CVE Vulnerability Gate
-    const crossStackAuditor = new CrossStackAuditor();
+    const crossStackAuditor = new CrossStackAuditor(
+      options.osvOptions ? new OsvClient(options.osvOptions) : undefined,
+    );
+    let auditReport: AuditReport | undefined;
     try {
-      const auditReport = await crossStackAuditor.audit(wsDir);
+      auditReport = await crossStackAuditor.audit(wsDir);
       const severityOrder: Record<VulnerabilitySeverity, number> = {
         CRITICAL: 4,
         HIGH: 3,
@@ -111,8 +123,12 @@ export class PolicyEvaluator {
     }
 
     // 4. Lockfile Cryptographic Drift Check
+    let lockfileDrifted = false;
+    let lockfileIssuesCount = 0;
     if (options.checkLockfileDrift) {
       const lockRes = verifyCompositeLockfile(wsDir);
+      lockfileDrifted = lockRes.isDrifted;
+      lockfileIssuesCount = lockRes.issues.length;
       if (lockRes.isDrifted) {
         violations.push({
           rule: "LOCKFILE_DRIFT",
@@ -120,6 +136,40 @@ export class PolicyEvaluator {
           message: `poly.lock is not synchronized with workspace manifests (${lockRes.issues.length} drift issues detected).`,
         });
       }
+    }
+
+    // 5. Optional OPA / Rego Policy Bundle Evaluation
+    let opaEngine: "opa-cli" | "builtin-rego" | undefined;
+    const opaBundlePath = options.opaBundlePath || process.env.POLY_OPA_BUNDLE;
+    if (opaBundlePath) {
+      const opa = new OpaPolicyEngine();
+      const resolvedBundle = path.isAbsolute(opaBundlePath)
+        ? opaBundlePath
+        : path.resolve(wsDir, opaBundlePath);
+      const opaRes = await opa.evaluateBundle(resolvedBundle, {
+        workspaceDir: wsDir,
+        packages: licenseReport.packages.map((p) => ({
+          name: p.packageName,
+          ecosystem: p.ecosystem,
+          version: p.version,
+          license: p.license,
+        })),
+        vulnerabilities: (auditReport?.findings ?? []).map((f) => ({
+          id: f.id,
+          packageName: f.packageName,
+          ecosystem: f.ecosystem,
+          severity: f.severity,
+          installedVersion: f.installedVersion,
+          fixedVersion: f.fixedVersion,
+        })),
+        lockfile: {
+          checked: Boolean(options.checkLockfileDrift),
+          drifted: lockfileDrifted,
+          issuesCount: lockfileIssuesCount,
+        },
+      });
+      opaEngine = opaRes.engine;
+      violations.push(...opaRes.violations);
     }
 
     const deniedLicenseCount = violations.filter(
@@ -133,6 +183,7 @@ export class PolicyEvaluator {
       totalPackagesChecked: licenseReport.totalPackages,
       deniedLicenseCount,
       cveViolationCount,
+      ...(opaEngine ? { opaEngine } : {}),
     };
   }
 }

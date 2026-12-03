@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parsePackageSpec } from "../src/purl/parser.js";
 import {
   FirewallBlockError,
   SupplyChainFirewall,
@@ -143,4 +144,44 @@ test("Firewall - Quarantine Violation Error Structure", () => {
   assert.equal(json.age_hours, 1.5);
   assert.equal(json.quarantine_hours, 24);
   assert.ok(json.remediation.includes("--allow-untested"));
+});
+
+test("Firewall - Preserves @scope/pkg namespace and avoids %40 in npm registry URL", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls: string[] = [];
+
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    requestedUrls.push(url);
+    return new Response(
+      JSON.stringify({
+        "dist-tags": { latest: "1.0.0" },
+        time: { "1.0.0": new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
+        versions: {
+          "1.0.0": { version: "1.0.0", license: "GPL-3.0" },
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const firewall = new SupplyChainFirewall();
+    const pkg = parsePackageSpec("npm:@types-test-scope/scoped-fw-pkg@1.0.0");
+    const evaluation = await firewall.evaluate(pkg, {
+      deniedLicenses: ["GPL-3.0"],
+      onLicenseViolation: "block",
+    });
+
+    assert.equal(requestedUrls.length, 1);
+    assert.equal(requestedUrls[0], "https://registry.npmjs.org/@types-test-scope%2Fscoped-fw-pkg");
+    assert.equal(requestedUrls[0].includes("%40"), false);
+    assert.equal(evaluation.package, "@types-test-scope/scoped-fw-pkg");
+    assert.equal(evaluation.blocked, true);
+    assert.equal(evaluation.blockCode, "LICENSE_VIOLATION");
+    assert.ok(evaluation.blockReason?.includes("@types-test-scope/scoped-fw-pkg@1.0.0"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

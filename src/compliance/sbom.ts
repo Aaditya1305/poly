@@ -131,7 +131,7 @@ export class SbomGenerator {
           versionInfo: version,
           downloadLocation: "NOASSERTION",
           filesAnalyzed: false,
-          licenseConcluded: "MIT",
+          licenseConcluded: "NOASSERTION",
         },
         ...spdxPackages,
       ],

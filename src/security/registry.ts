@@ -1,7 +1,31 @@
+import { RegistryRouter } from "../registry/router.js";
 import type { Ecosystem } from "../types.js";
 import type { PackageVersionMetadata, RegistryMetadata } from "./types.js";
 
+export interface RegistryFetchOptions {
+  workspaceDir?: string;
+  registryUrl?: string;
+  authToken?: string;
+  airGapped?: boolean;
+}
+
 const REGISTRY_CACHE = new Map<string, RegistryMetadata>();
+
+/**
+ * Encodes an npm package name for registry URLs without percent-encoding the leading '@'.
+ */
+export function encodeNpmPackageName(packageName: string): string {
+  if (!packageName.startsWith("@")) {
+    return encodeURIComponent(packageName);
+  }
+  const slashIdx = packageName.indexOf("/");
+  if (slashIdx === -1) {
+    return `@${encodeURIComponent(packageName.slice(1))}`;
+  }
+  const scope = packageName.slice(1, slashIdx);
+  const name = packageName.slice(slashIdx + 1);
+  return `@${encodeURIComponent(scope)}%2F${encodeURIComponent(name)}`;
+}
 
 /**
  * Normalizes license fields that may be string or object into a standard string
@@ -45,11 +69,29 @@ export async function fetchRegistryMetadata(
   ecosystem: Ecosystem,
   packageName: string,
   timeoutMs = 2500,
+  options: RegistryFetchOptions = {},
 ): Promise<RegistryMetadata | null> {
-  const cacheKey = `${ecosystem}:${packageName.toLowerCase()}`;
+  const router = new RegistryRouter();
+  const configured = router.loadRegistryConfig(options.workspaceDir || process.cwd())[ecosystem];
+  const mirrorBase = (options.registryUrl || configured?.url || "").replace(/\/+$/, "");
+  const authToken =
+    options.authToken ||
+    (configured?.authTokenEnv ? process.env[configured.authTokenEnv] : undefined);
+  const airGapped = options.airGapped ?? process.env.POLY_AIR_GAPPED === "1";
+
+  if (airGapped && !mirrorBase) {
+    return null;
+  }
+
+  const cacheKey = `${ecosystem}:${mirrorBase || "public"}:${packageName.toLowerCase()}`;
   const cached = REGISTRY_CACHE.get(cacheKey);
   if (cached) {
     return cached;
+  }
+
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
   }
 
   const controller = new AbortController();
@@ -57,13 +99,12 @@ export async function fetchRegistryMetadata(
 
   try {
     if (ecosystem === "npm") {
-      const encoded = packageName.startsWith("@")
-        ? `@${encodeURIComponent(packageName.slice(1).split("/")[0])}%2F${encodeURIComponent(packageName.slice(1).split("/")[1] || "")}`
-        : encodeURIComponent(packageName);
+      const encoded = encodeNpmPackageName(packageName);
+      const base = mirrorBase || "https://registry.npmjs.org";
 
-      const res = await fetch(`https://registry.npmjs.org/${encoded}`, {
+      const res = await fetch(`${base}/${encoded}`, {
         signal: controller.signal,
-        headers: { Accept: "application/json" },
+        headers,
       });
       clearTimeout(timer);
       if (!res.ok) return null;
@@ -97,9 +138,13 @@ export async function fetchRegistryMetadata(
     }
 
     if (ecosystem === "pypi") {
-      const res = await fetch(`https://pypi.org/pypi/${encodeURIComponent(packageName)}/json`, {
+      const base = mirrorBase || "https://pypi.org";
+      const pypiUrl = base.includes("/simple")
+        ? `${base}/${encodeURIComponent(packageName)}/json`
+        : `${base}/pypi/${encodeURIComponent(packageName)}/json`;
+      const res = await fetch(pypiUrl, {
         signal: controller.signal,
-        headers: { Accept: "application/json" },
+        headers,
       });
       clearTimeout(timer);
       if (!res.ok) return null;
@@ -133,16 +178,14 @@ export async function fetchRegistryMetadata(
     }
 
     if (ecosystem === "cargo") {
-      const res = await fetch(
-        `https://crates.io/api/v1/crates/${encodeURIComponent(packageName)}`,
-        {
-          signal: controller.signal,
-          headers: {
-            Accept: "application/json",
-            "User-Agent": "poly-firewall/0.6.2 (developer@ritualdev.in)",
-          },
+      const base = mirrorBase || "https://crates.io";
+      const res = await fetch(`${base}/api/v1/crates/${encodeURIComponent(packageName)}`, {
+        signal: controller.signal,
+        headers: {
+          ...headers,
+          "User-Agent": "poly-firewall/0.6.2 (developer@ritualdev.in)",
         },
-      );
+      });
       clearTimeout(timer);
       if (!res.ok) return null;
 
@@ -405,7 +448,7 @@ export async function fetchRegistryMetadata(
         versions[v.name] = {
           version: v.name,
           publishedAt: v.created_at,
-          license: "MIT",
+          license: "UNKNOWN",
         };
       }
       const meta: RegistryMetadata = {
@@ -565,7 +608,7 @@ export async function fetchRegistryMetadata(
         versions?: Array<{ version?: string; license?: string }>;
       };
       const versions: Record<string, PackageVersionMetadata> = {};
-      const license = normalizeLicenseString(data.license ?? "MIT");
+      const license = normalizeLicenseString(data.license ?? "UNKNOWN");
       if (data.version) {
         versions[data.version] = { version: data.version, license };
       }
