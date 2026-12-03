@@ -44,10 +44,6 @@ jobs:
           npm pack --pack-destination release-artifacts
 
       - name: Publish to GitHub Packages
-        run: |
-          echo "@ritualdev-lab:registry=https://npm.pkg.github.com" > .npmrc
-          echo "//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}" >> .npmrc
-          npm publish release-artifacts/*.tgz --provenance=false
+        run: npm publish ./release-artifacts/*.tgz --registry=https://npm.pkg.github.com --provenance=false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
