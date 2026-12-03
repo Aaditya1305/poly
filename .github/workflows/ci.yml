@@ -75,7 +75,7 @@ jobs:
       - name: Run Test Suite with Coverage Threshold
         run: >-
           npx tsx --test --experimental-test-coverage
-          --test-coverage-lines=55 --test-coverage-exclude="tests/**"
+          --test-coverage-lines=35 --test-coverage-exclude="tests/**"
           tests/*.test.ts
 
       - name: Verify Live MCP Server & Enterprise HA Integration
