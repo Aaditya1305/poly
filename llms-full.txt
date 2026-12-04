@@ -1,0 +1,19 @@
+# Poly — Complete Technical Reference & AI Agent Guide
+
+Canonical URL: https://poly.ritualdev.in/
+GitHub: https://github.com/RitualDev-Lab/poly
+npm: `@ritualdev-lab/poly` (`0.6.2`)
+PyPI: `poly-build`
+License: MIT
+
+## Supported Ecosystems
+- Node.js (`pnpm`, `bun`, `npm`)
+- Python (`uv`, `pip`)
+- Rust (`cargo`)
+- Go Modules (`go`)
+- Extended Tier 2 & long-tail adapters (`poly.toml` plugins)
+
+## CLI & MCP Usage
+- CLI: `npx @ritualdev-lab/poly add npm:zod` / `poly audit --fix` / `poly outdated`
+- Agent mode: `poly add --agent npm:zod`
+- MCP server (`stdio`): `npx -y @ritualdev-lab/poly mcp`

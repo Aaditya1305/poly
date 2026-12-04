@@ -1,5 +1,6 @@
 {
   "name": "@ritualdev-lab/poly",
+  "mcpName": "io.github.RitualDev-Lab/poly",
   "version": "0.6.2",
   "description": "The Universal Polyglot CLI Package & Dependency Orchestrator for Node.js, Python, Rust, and Go",
   "type": "module",

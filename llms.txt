@@ -1,0 +1,21 @@
+# Poly
+> The Universal Polyglot CLI & Model Context Protocol (MCP) Dependency Orchestrator
+
+Canonical Website: https://poly.ritualdev.in/
+Repository: https://github.com/RitualDev-Lab/poly
+npm Package: @ritualdev-lab/poly (v0.6.2)
+PyPI Package: poly-build
+License: MIT
+
+## Quick Start
+```bash
+npm install -g @ritualdev-lab/poly
+poly add npm:zod
+poly add pypi:fastapi
+poly add cargo:tokio
+poly audit --fix
+poly mcp
+```
+
+## Full Documentation
+See https://poly.ritualdev.in/llms-full.txt for complete architectural specs and agent usage.
