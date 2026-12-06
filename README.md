@@ -13,6 +13,12 @@
 **Official GitHub Action**: [RitualDev-Lab/setup-poly](https://github.com/RitualDev-Lab/setup-poly)  
 **Enterprise Web Repository**: [RitualDev-Lab/poly-web](https://github.com/RitualDev-Lab/poly-web)
 
+```bash
+# 1-command quickstart via npx (zero global setup) or standalone installer
+npx -y @ritualdev-lab/poly doctor
+# Linux / macOS standalone binary: curl -fsSL https://poly.ritualdev.in/install.sh | sh
+```
+
 ---
 
 ## Why `poly`?
@@ -50,15 +56,31 @@ Switching cognitive context between `pnpm add`, `uv add`, `cargo add`, and `go g
 - **Interactive Disambiguation**: When multiple manifests exist in the same directory, `poly` presents an inline selection prompt.
 - **AI Agent Friendly**: Eliminates shell syntax hallucination for autonomous coding agents.
 
-### Poly vs. Single-Ecosystem Monorepo Tools
+## What is Poly?
 
-| Capability | Poly (`@ritualdev-lab/poly`) | Turborepo | Nx |
-| :--- | :---: | :---: | :---: |
-| **Native JS/TS + Python (`uv`) + Rust (`cargo`) + Go** | Built-in (`poly.toml`) | JS/TS primary | Plugins required |
-| **Composite Cryptographic Lockfile (`poly.lock`)** | Yes (SHA-256) | No | No |
-| **Built-in OSV Vulnerability Scan & `poly fix`** | Yes | No | Limited |
-| **Structured JSON Agent Output (`--agent`) + MCP** | Native | No | Limited |
-| **Zero-Cloud Local Cache** | Yes (default) | Yes (local) | Yes (local) |
+**Poly** (`@ritualdev-lab/poly`) is a MIT-licensed polyglot monorepo build orchestrator, universal CLI package manager (`npm:`, `pypi:`, `cargo:`, `go:`), and Model Context Protocol (MCP) task runner that delegates resolution to native toolchain binaries (`pnpm`/`bun`/`npm`, `uv`/`pip`, `cargo`, `go`) while tracking cross-ecosystem integrity via a single SHA-256 `poly.lock`.
+
+## Why Poly vs Turborepo, Nx, & Bazel?
+
+| Capability | Poly (`@ritualdev-lab/poly`) | Turborepo | Nx | Bazel |
+| :--- | :---: | :---: | :---: | :---: |
+| **Native JS/TS + Python (`uv`) + Rust (`cargo`) + Go** | ✅ **Built-in (`poly.toml`)** | ⚠️ JS/TS primary | ⚠️ Community plugins | ✅ Polyglot (custom `BUILD` rules) |
+| **Configuration Overhead** | **1 small `poly.toml`** | `turbo.json` (JS-only) | `nx.json` + project configs | Heavy Starlark `BUILD.bazel` |
+| **Composite Cryptographic Lockfile (`poly.lock`)** | ✅ **SHA-256 Cross-Stack** | ❌ None | ❌ None | ✅ Hash-based |
+| **OSV Vulnerability Scan & Auto-Heal (`poly fix`)** | ✅ **Built-in (`SARIF` export)** | ❌ None | ⚠️ Limited | ❌ External tools |
+| **Structured JSON Agent Mode (`--agent`) + MCP** | ✅ **Native (~80% token savings)** | ❌ Verbose logs | ⚠️ Partial | ❌ None |
+| **Local Zero-Cloud Content Cache** | ✅ **Default** | ✅ Local | ✅ Local | ✅ Local |
+
+## Frequently Asked Questions (FAQ)
+
+### Does Poly replace `uv`, `pnpm`, or `cargo`?
+No. `poly` acts as a thin orchestration and security layer on top of your installed native package managers (`uv`, `pnpm`, `bun`, `cargo`, `go`), eliminating custom solver incompatibilities and lockfile corruption.
+
+### How does `poly` help AI coding agents like Claude Code or Cursor?
+Passing `--agent` returns compact structured JSON instead of noisy multi-hundred-line package manager logs, enforces postinstall script sandboxing, and exposes unified `poly run <task>` targets across backend and frontend folders.
+
+### Does Poly support remote CI caching?
+Yes. Local content-addressed caching is built in for free, and distributed remote caching (`poly login`, `poly cache status`) shares artifacts across GitHub Actions and team workstations.
 
 ### "Built with Poly" Badge
 
