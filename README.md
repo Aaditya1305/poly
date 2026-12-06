@@ -479,6 +479,76 @@ MIT © [RitualDev Lab](https://ritualdev.in)
 
 ---
 
+## MCP Server (`poly-mcp`) JSON-RPC Examples
+
+`poly` includes an MCP server (`src/mcp/`) that exposes workspace graph and package management tools over JSON-RPC 2.0 for Cursor, Claude Code, and Windsurf.
+
+### 1. Detect workspace (`poly_detect_workspace`)
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "poly_detect_workspace",
+    "arguments": {
+      "cwd": "/path/to/workspace"
+    }
+  }
+}
+```
+
+### 2. Resolve a package (`poly_resolve_package`)
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "poly_resolve_package",
+    "arguments": {
+      "spec": "npm:zod@^3.23.0"
+    }
+  }
+}
+```
+
+### 3. Audit workspace security (`poly_audit_security`)
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "poly_audit_security",
+    "arguments": {
+      "cwd": "/path/to/workspace"
+    }
+  }
+}
+```
+
+### 4. Verify lockfile (`poly_verify_lock`)
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "poly_verify_lock",
+    "arguments": {
+      "cwd": "/path/to/workspace"
+    }
+  }
+}
+```
+
+---
+
 ---
 
 ## 💖 Sponsor & Support
