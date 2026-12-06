@@ -36,7 +36,11 @@ import {
   installMcpConfig,
   setupIdeIntegration,
 } from "./mcp/index.js";
-import { executeBatchUpgrade, scanOutdatedDependencies } from "./outdated/index.js";
+import {
+  executeBatchUpgrade,
+  formatOutdatedReport,
+  scanOutdatedDependencies,
+} from "./outdated/index.js";
 import { parsePackageSpec } from "./purl/parser.js";
 import { RegistryVerifier } from "./registry/index.js";
 import { evaluateSandboxGate, runEphemeralTry } from "./sandbox/index.js";
@@ -394,46 +398,7 @@ async function main(): Promise<void> {
               `All ${report.totalScanned} dependencies across ecosystems are up to date! (${report.durationMs}ms)`,
             );
           } else {
-            console.log(
-              `\nFound \x1b[1m${report.outdatedCount}\x1b[0m outdated package(s) across ${report.totalScanned} scanned (${report.durationMs}ms):\n`,
-            );
-
-            // Print formatted table
-            const headers = ["Package", "Current", "Latest", "Type", "Ecosystem", "Location"];
-            const colWidths = [24, 12, 12, 10, 12, 16];
-
-            const pad = (str: string, width: number) => str.padEnd(width).slice(0, width);
-            const headerRow = headers.map((h, i) => pad(h, colWidths[i])).join(" ");
-            console.log(`\x1b[4m${headerRow}\x1b[0m`);
-
-            for (const item of report.packages) {
-              const diffTag = item.diff.toUpperCase();
-              let coloredDiff = diffTag;
-              if (item.diff === "major") coloredDiff = `\x1b[31m${diffTag}\x1b[0m`;
-              else if (item.diff === "minor") coloredDiff = `\x1b[33m${diffTag}\x1b[0m`;
-              else if (item.diff === "patch") coloredDiff = `\x1b[32m${diffTag}\x1b[0m`;
-
-              const row = [
-                pad(item.name, colWidths[0]),
-                pad(item.current, colWidths[1]),
-                pad(item.latest, colWidths[2]),
-                pad(coloredDiff, colWidths[3] + (coloredDiff.length - diffTag.length)),
-                pad(item.ecosystem, colWidths[4]),
-                pad(item.memberPath, colWidths[5]),
-              ].join(" ");
-
-              console.log(row);
-            }
-
-            console.log(
-              "\n\x1b[90mLegend: \x1b[31mMAJOR\x1b[90m (Breaking) | \x1b[33mMINOR\x1b[90m (Features) | \x1b[32mPATCH\x1b[90m (Bug Fixes)\x1b[0m",
-            );
-            console.log(
-              `Summary: ${report.majorCount} major, ${report.minorCount} minor, ${report.patchCount} patch updates available.`,
-            );
-            console.log(
-              `Run '\x1b[1mpoly upgrade\x1b[0m' to automatically upgrade manifests and synchronize poly.lock.\n`,
-            );
+            console.log(formatOutdatedReport(report));
           }
         }
         break;
