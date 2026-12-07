@@ -67,6 +67,12 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
       "cran",
       "cpan",
       "luarocks",
+      "vscode",
+      "openvsx",
+      "mcp",
+      "bioconductor",
+      "stackage",
+      "expo",
     ]);
   });
 

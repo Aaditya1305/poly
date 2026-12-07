@@ -29,7 +29,13 @@ export type BuiltinEcosystem =
   | "hackage"
   | "cran"
   | "cpan"
-  | "luarocks";
+  | "luarocks"
+  | "vscode"
+  | "openvsx"
+  | "mcp"
+  | "bioconductor"
+  | "stackage"
+  | "expo";
 export type Ecosystem = BuiltinEcosystem | (string & {});
 
 export interface CustomEngineDefinition {

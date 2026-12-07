@@ -262,6 +262,9 @@ const loadTier2ManifestGroup: EngineGroupLoader = async () =>
 const loadLongtailGroup: EngineGroupLoader = async () =>
   Array.from((await import("./longtail.js")).LONGTAIL_ADAPTERS);
 
+const loadPhase6Group: EngineGroupLoader = async () =>
+  Array.from((await import("./phase6.js")).PHASE6_ADAPTERS);
+
 // Lightweight descriptors registered immediately (0 heavy module imports at CLI startup)
 const LAZY_DESCRIPTORS: Array<{
   meta: Omit<EngineAdapter, "createEngine">;
@@ -764,6 +767,113 @@ const LAZY_DESCRIPTORS: Array<{
       sbomPurlType: "luarocks",
       defaultCli: "luarocks",
       supportedClis: ["luarocks"],
+    },
+  },
+  // Phase 6 Registry Extensions, Editor Marketplaces, Android/Data & Expo
+  {
+    groupKey: "phase6",
+    loader: loadPhase6Group,
+    meta: {
+      id: "vscode",
+      ecosystem: "vscode",
+      aliases: ["vs-code", "vsc"],
+      purlTypes: ["vscode"],
+      manifests: [".vscode/extensions.json"],
+      lockfiles: [],
+      sbomPurlType: "vscode",
+      defaultCli: "code",
+      supportedClis: ["code", "code-insiders"],
+      injectRegistryEnv: (e, env) => {
+        env.VSCODE_GALLERY_SERVICE_URL = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase6",
+    loader: loadPhase6Group,
+    meta: {
+      id: "openvsx",
+      ecosystem: "openvsx",
+      aliases: ["ovsx", "open-vsx", "codium"],
+      purlTypes: ["openvsx"],
+      manifests: [".vscode/extensions.json"],
+      lockfiles: [],
+      sbomPurlType: "openvsx",
+      defaultCli: "ovsx",
+      supportedClis: ["ovsx", "codium"],
+      injectRegistryEnv: (e, env) => {
+        env.OVSX_REGISTRY_URL = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase6",
+    loader: loadPhase6Group,
+    meta: {
+      id: "mcp",
+      ecosystem: "mcp",
+      aliases: ["mcpshelf", "mcp-registry", "modelcontextprotocol"],
+      purlTypes: ["mcp"],
+      manifests: ["server.json", ".mcp.json", "mcp_config.json"],
+      lockfiles: [],
+      sbomPurlType: "mcp",
+      defaultCli: "mcpshelf",
+      supportedClis: ["mcpshelf", "npx"],
+      injectRegistryEnv: (e, env) => {
+        env.MCP_REGISTRY_URL = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase6",
+    loader: loadPhase6Group,
+    meta: {
+      id: "bioconductor",
+      ecosystem: "bioconductor",
+      aliases: ["bioc", "biocmanager"],
+      purlTypes: ["bioconductor", "bioc"],
+      manifests: ["DESCRIPTION", "renv.lock"],
+      lockfiles: ["renv.lock"],
+      osvEcosystem: "Bioconductor",
+      sbomPurlType: "bioconductor",
+      defaultCli: "Rscript",
+      supportedClis: ["Rscript"],
+      injectRegistryEnv: (e, env) => {
+        env.BIOCONDUCTOR_ONLINE_VIGNETTES = "FALSE";
+        env.R_BIOCONDUCTOR_MIRROR = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase6",
+    loader: loadPhase6Group,
+    meta: {
+      id: "stackage",
+      ecosystem: "stackage",
+      aliases: ["lts", "stackage-snapshot"],
+      purlTypes: ["stackage"],
+      manifests: ["stack.yaml"],
+      lockfiles: ["stack.yaml.lock"],
+      osvEcosystem: "Hackage",
+      sbomPurlType: "hackage",
+      defaultCli: "stack",
+      supportedClis: ["stack"],
+    },
+  },
+  {
+    groupKey: "phase6",
+    loader: loadPhase6Group,
+    meta: {
+      id: "expo",
+      ecosystem: "expo",
+      aliases: ["eas", "react-native-expo"],
+      purlTypes: ["expo"],
+      manifests: ["app.json", "app.config.json", "app.config.ts", "app.config.js"],
+      lockfiles: ["eas.json"],
+      osvEcosystem: "npm",
+      sbomPurlType: "npm",
+      defaultCli: "npx",
+      supportedClis: ["npx", "expo", "eas"],
     },
   },
 ];

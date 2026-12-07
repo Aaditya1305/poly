@@ -5,7 +5,14 @@ import type { SemverDiff } from "./types.js";
  */
 export function cleanVersion(rawVersion: string): string {
   if (!rawVersion) return "0.0.0";
-  return rawVersion.trim().replace(/^[\^~><=v\s]+/, "");
+  const trimmed = rawVersion.trim();
+  const ltsMatch = trimmed.match(/^lts-(\d+(?:\.\d+)*)$/i);
+  if (ltsMatch?.[1]) return ltsMatch[1];
+  const nightlyMatch = trimmed.match(/^nightly-(\d{4})-(\d{2})-(\d{2})$/i);
+  if (nightlyMatch) {
+    return `${nightlyMatch[1]}.${Number.parseInt(nightlyMatch[2], 10)}.${Number.parseInt(nightlyMatch[3], 10)}`;
+  }
+  return trimmed.replace(/^[\^~><=v\s]+/, "");
 }
 
 /**

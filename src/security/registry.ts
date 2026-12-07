@@ -98,7 +98,7 @@ export async function fetchRegistryMetadata(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    if (ecosystem === "npm") {
+    if (ecosystem === "npm" || ecosystem === "expo") {
       const encoded = encodeNpmPackageName(packageName);
       const base = mirrorBase || "https://registry.npmjs.org";
 
@@ -503,7 +503,7 @@ export async function fetchRegistryMetadata(
       return meta;
     }
 
-    if (ecosystem === "hackage") {
+    if (ecosystem === "hackage" || ecosystem === "stackage") {
       const res = await fetch(
         `https://hackage.haskell.org/package/${encodeURIComponent(packageName)}/preferred.json`,
         { signal: controller.signal, headers: { Accept: "application/json" } },
@@ -624,6 +624,153 @@ export async function fetchRegistryMetadata(
         name: packageName,
         ecosystem: "luarocks",
         latestVersion: data.version ?? data.versions?.[0]?.version,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "bioconductor") {
+      const res = await fetch(
+        `https://bioconductor.org/packages/json/release/bioc/${encodeURIComponent(packageName)}.json`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        Version?: string;
+        License?: string;
+        "Date/Publication"?: string;
+      };
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (data.Version) {
+        versions[data.Version] = {
+          version: data.Version,
+          publishedAt: data["Date/Publication"],
+          license: normalizeLicenseString(data.License),
+        };
+      }
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "bioconductor",
+        latestVersion: data.Version,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "openvsx") {
+      const normalized = packageName.replace(/^@/, "").replace("/", ".");
+      const [publisher, ext] = normalized.split(".", 2);
+      if (!publisher || !ext) {
+        clearTimeout(timer);
+        return null;
+      }
+      const base = mirrorBase || "https://open-vsx.org/api";
+      const res = await fetch(
+        `${base}/${encodeURIComponent(publisher)}/${encodeURIComponent(ext)}`,
+        {
+          signal: controller.signal,
+          headers,
+        },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as { version?: string; license?: string; timestamp?: string };
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (data.version) {
+        versions[data.version] = {
+          version: data.version,
+          publishedAt: data.timestamp,
+          license: normalizeLicenseString(data.license),
+        };
+      }
+      const meta: RegistryMetadata = {
+        name: normalized,
+        ecosystem: "openvsx",
+        latestVersion: data.version,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "vscode") {
+      const normalized = packageName.replace(/^@/, "").replace("/", ".");
+      const res = await fetch(
+        mirrorBase || "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery",
+        {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            ...headers,
+            Accept: "application/json;api-version=7.1-preview.1",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            filters: [{ criteria: [{ filterType: 7, value: normalized }] }],
+            flags: 0x200,
+          }),
+        },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        results?: Array<{
+          extensions?: Array<{ versions?: Array<{ version?: string; lastUpdated?: string }> }>;
+        }>;
+      };
+      const verObj = data.results?.[0]?.extensions?.[0]?.versions?.[0];
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (verObj?.version) {
+        versions[verObj.version] = {
+          version: verObj.version,
+          publishedAt: verObj.lastUpdated,
+          license: "UNKNOWN",
+        };
+      }
+      const meta: RegistryMetadata = {
+        name: normalized,
+        ecosystem: "vscode",
+        latestVersion: verObj?.version,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "mcp") {
+      const base = mirrorBase || "https://registry.modelcontextprotocol.io";
+      const res = await fetch(
+        `${base}/v0.1/servers?search=${encodeURIComponent(packageName)}&limit=10`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        servers?: Array<{
+          name?: string;
+          version?: string;
+          server?: { name?: string; version?: string };
+        }>;
+      };
+      const entry =
+        (data.servers ?? []).find((s) => (s.server?.name ?? s.name) === packageName) ??
+        data.servers?.[0];
+      const ver = entry?.server?.version ?? entry?.version;
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (ver) {
+        versions[ver] = { version: ver, license: "UNKNOWN" };
+      }
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "mcp",
+        latestVersion: ver,
         versions,
       };
       REGISTRY_CACHE.set(cacheKey, meta);

@@ -7,6 +7,120 @@ export interface MavenCoordinates {
   version?: string;
 }
 
+export type JvmExternalRepoKind = "google" | "jitpack";
+
+/**
+ * Infers whether a JVM artifact requires Google Android Maven or JitPack repository declarations.
+ */
+export function inferJvmRepositoryKind(coordinates: MavenCoordinates): JvmExternalRepoKind | null {
+  const g = coordinates.groupId.toLowerCase();
+  if (
+    g.startsWith("androidx.") ||
+    g.startsWith("com.android.") ||
+    g.startsWith("com.google.android.") ||
+    g === "com.google.firebase"
+  ) {
+    return "google";
+  }
+  if (g.startsWith("com.github.")) {
+    return "jitpack";
+  }
+  return null;
+}
+
+/**
+ * Ensures `<repositories>` in `pom.xml` declares Google Android Maven (`dl.google.com/dl/android/maven2`)
+ * or JitPack (`https://jitpack.io`).
+ */
+export function ensurePomRepository(content: string, repoKind: JvmExternalRepoKind): string {
+  const url =
+    repoKind === "google" ? "https://dl.google.com/dl/android/maven2" : "https://jitpack.io";
+  if (content.includes(url)) return content;
+
+  const repoId = repoKind === "google" ? "google" : "jitpack.io";
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+
+  const reposCloseMatch = content.match(/^([ \t]*)<\/repositories>/m);
+  if (reposCloseMatch) {
+    const baseIndent = reposCloseMatch[1];
+    const repoIndent = `${baseIndent}    `;
+    const propIndent = `${repoIndent}    `;
+    const block =
+      `${repoIndent}<repository>${eol}` +
+      `${propIndent}<id>${repoId}</id>${eol}` +
+      `${propIndent}<url>${url}</url>${eol}` +
+      `${repoIndent}</repository>${eol}`;
+    return content.replace(reposCloseMatch[0], `${block}${reposCloseMatch[0]}`);
+  }
+
+  const anchor = content.match(/^([ \t]*)<(?:dependencies|\/project)>/m);
+  if (anchor) {
+    const baseIndent = anchor[0].includes("</project>") ? `${anchor[1]}    ` : anchor[1];
+    const repoIndent = `${baseIndent}    `;
+    const propIndent = `${repoIndent}    `;
+    const block =
+      `${baseIndent}<repositories>${eol}` +
+      `${repoIndent}<repository>${eol}` +
+      `${propIndent}<id>${repoId}</id>${eol}` +
+      `${propIndent}<url>${url}</url>${eol}` +
+      `${repoIndent}</repository>${eol}` +
+      `${baseIndent}</repositories>${eol}`;
+    return content.replace(anchor[0], `${block}${anchor[0]}`);
+  }
+
+  return content;
+}
+
+/**
+ * Ensures `repositories { ... }` in `build.gradle` / `build.gradle.kts` declares `google()` or `jitpack.io`.
+ */
+export function ensureGradleRepository(
+  content: string,
+  repoKind: JvmExternalRepoKind,
+  isKotlinDsl = false,
+): string {
+  if (
+    repoKind === "google" &&
+    (/\bgoogle\s*\(\s*\)/.test(content) || content.includes("dl.google.com/dl/android/maven2"))
+  ) {
+    return content;
+  }
+  if (repoKind === "jitpack" && content.includes("jitpack.io")) {
+    return content;
+  }
+
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const repoLine =
+    repoKind === "google"
+      ? "google()"
+      : isKotlinDsl
+        ? 'maven("https://jitpack.io")'
+        : "maven { url 'https://jitpack.io' }";
+
+  const reposBlockRegex = /^([ \t]*)repositories\s*\{[\s\S]*?^\1\}/m;
+  const blockMatch = content.match(reposBlockRegex);
+  if (blockMatch) {
+    const blockIndent = blockMatch[1];
+    const itemIndent = `${blockIndent}    `;
+    const closeToken = `${blockIndent}}`;
+    const lastIdx = blockMatch[0].lastIndexOf(closeToken);
+    if (lastIdx !== -1) {
+      const updatedBlock =
+        `${blockMatch[0].slice(0, lastIdx)}` +
+        `${itemIndent}${repoLine}${eol}` +
+        `${blockMatch[0].slice(lastIdx)}`;
+      return content.replace(blockMatch[0], updatedBlock);
+    }
+  }
+
+  const block = `repositories {${eol}    mavenCentral()${eol}    ${repoLine}${eol}}${eol}`;
+  const depsMatch = content.match(/^[ \t]*dependencies\s*\{/m);
+  if (depsMatch) {
+    return content.replace(depsMatch[0], `${block}${eol}${depsMatch[0]}`);
+  }
+  return `${block}${eol}${content}`;
+}
+
 /**
  * Normalizes Maven/Gradle/sbt coordinates from `group:artifact`, `group/artifact`, or `namespace/name`.
  */
@@ -34,7 +148,8 @@ export function parseJvmCoordinates(pkg: PackageSpec): MavenCoordinates {
  * Safely mutates a Maven pom.xml manifest (add/upsert or remove `<dependency>` block).
  */
 export function mutatePomXml(content: string, action: "add" | "remove", pkg: PackageSpec): string {
-  const { groupId, artifactId, version } = parseJvmCoordinates(pkg);
+  const coords = parseJvmCoordinates(pkg);
+  const { groupId, artifactId, version } = coords;
   const gEsc = escapeRegex(groupId);
   const aEsc = escapeRegex(artifactId);
 
@@ -47,21 +162,24 @@ export function mutatePomXml(content: string, action: "add" | "remove", pkg: Pac
     return content.replace(depBlockRegex, "");
   }
 
+  const inferredRepo = inferJvmRepositoryKind(coords);
+  const baseContent = inferredRepo ? ensurePomRepository(content, inferredRepo) : content;
+
   const verLine = version ?? "RELEASE";
-  const existing = content.match(depBlockRegex);
+  const existing = baseContent.match(depBlockRegex);
   if (existing) {
     const versionTagRegex = /(<version>)([^<]*)(<\/version>)/;
     if (versionTagRegex.test(existing[0])) {
       const updatedBlock = existing[0].replace(versionTagRegex, `$1${verLine}$3`);
-      return content.replace(existing[0], updatedBlock);
+      return baseContent.replace(existing[0], updatedBlock);
     }
-    return content;
+    return baseContent;
   }
 
-  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const eol = baseContent.includes("\r\n") ? "\r\n" : "\n";
   const scopeTag = pkg.isDev ? `${eol}            <scope>test</scope>` : "";
 
-  const depsCloseMatch = content.match(/^([ \t]*)<\/dependencies>/m);
+  const depsCloseMatch = baseContent.match(/^([ \t]*)<\/dependencies>/m);
   if (depsCloseMatch) {
     const baseIndent = depsCloseMatch[1];
     const depIndent = `${baseIndent}    `;
@@ -74,10 +192,10 @@ export function mutatePomXml(content: string, action: "add" | "remove", pkg: Pac
       `${propIndent}<version>${verLine}</version>${scopeLine}${eol}` +
       `${depIndent}</dependency>${eol}`;
 
-    return content.replace(depsCloseMatch[0], `${block}${depsCloseMatch[0]}`);
+    return baseContent.replace(depsCloseMatch[0], `${block}${depsCloseMatch[0]}`);
   }
 
-  const projectCloseMatch = content.match(/^([ \t]*)<\/project>/m);
+  const projectCloseMatch = baseContent.match(/^([ \t]*)<\/project>/m);
   if (projectCloseMatch) {
     const baseIndent = `${projectCloseMatch[1]}    `;
     const depIndent = `${baseIndent}    `;
@@ -90,10 +208,10 @@ export function mutatePomXml(content: string, action: "add" | "remove", pkg: Pac
       `${propIndent}<version>${verLine}</version>${scopeTag}${eol}` +
       `${depIndent}</dependency>${eol}` +
       `${baseIndent}</dependencies>${eol}`;
-    return content.replace(projectCloseMatch[0], `${block}${projectCloseMatch[0]}`);
+    return baseContent.replace(projectCloseMatch[0], `${block}${projectCloseMatch[0]}`);
   }
 
-  return content;
+  return baseContent;
 }
 
 /**
@@ -224,7 +342,8 @@ export function mutateGradleBuild(
   pkg: PackageSpec,
   isKotlinDsl = false,
 ): string {
-  const { groupId, artifactId, version } = parseJvmCoordinates(pkg);
+  const coords = parseJvmCoordinates(pkg);
+  const { groupId, artifactId, version } = coords;
   const coordPrefixEsc = escapeRegex(`${groupId}:${artifactId}`);
 
   const depRegex = new RegExp(
@@ -236,24 +355,29 @@ export function mutateGradleBuild(
     return content.replace(depRegex, "");
   }
 
+  const inferredRepo = inferJvmRepositoryKind(coords);
+  const baseContent = inferredRepo
+    ? ensureGradleRepository(content, inferredRepo, isKotlinDsl)
+    : content;
+
   const ver = version ?? "latest.release";
-  const existing = content.match(depRegex);
+  const existing = baseContent.match(depRegex);
   if (existing) {
     const updatedLine = existing[0].replace(
       new RegExp(`(["'])${coordPrefixEsc}(?::[^"']*)?(["'])`),
       `$1${groupId}:${artifactId}:${ver}$2`,
     );
-    return content.replace(existing[0], updatedLine);
+    return baseContent.replace(existing[0], updatedLine);
   }
 
-  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const eol = baseContent.includes("\r\n") ? "\r\n" : "\n";
   const cfg = pkg.isDev ? "testImplementation" : "implementation";
   const lineBody = isKotlinDsl
     ? `${cfg}("${groupId}:${artifactId}:${ver}")`
     : `${cfg} '${groupId}:${artifactId}:${ver}'`;
 
   const depsBlockRegex = /^([ \t]*)dependencies\s*\{[\s\S]*?^\1\}/m;
-  const blockMatch = content.match(depsBlockRegex);
+  const blockMatch = baseContent.match(depsBlockRegex);
   if (blockMatch) {
     const blockIndent = blockMatch[1];
     const itemIndent = `${blockIndent}    `;
@@ -264,12 +388,12 @@ export function mutateGradleBuild(
         `${blockMatch[0].slice(0, lastIdx)}` +
         `${itemIndent}${lineBody}${eol}` +
         `${blockMatch[0].slice(lastIdx)}`;
-      return content.replace(blockMatch[0], updatedBlock);
+      return baseContent.replace(blockMatch[0], updatedBlock);
     }
   }
 
-  const prefix = content.endsWith("\n") ? eol : `${eol}${eol}`;
-  return `${content}${prefix}dependencies {${eol}    ${lineBody}${eol}}${eol}`;
+  const prefix = baseContent.endsWith("\n") ? eol : `${eol}${eol}`;
+  return `${baseContent}${prefix}dependencies {${eol}    ${lineBody}${eol}}${eol}`;
 }
 
 /**

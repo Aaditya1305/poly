@@ -368,6 +368,17 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
       }
       break;
     }
+    case "vscode":
+    case "openvsx":
+    case "mcp":
+    case "bioconductor":
+    case "stackage":
+    case "expo": {
+      for (const item of extractPhase6Dependencies(manifestPath, content, ecosystem)) {
+        deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
+      }
+      break;
+    }
   }
 
   return deps.sort();
@@ -806,6 +817,138 @@ export function extractLongTailDependencies(
           version: m[2]?.trim() || "latest",
         });
       }
+    }
+    return deps;
+  }
+
+  return deps;
+}
+
+/**
+ * Extracts dependency declarations for Phase 6 ecosystems
+ * (vscode/openvsx extensions.json, mcp server.json/.mcp.json/mcp_config.json,
+ * bioconductor DESCRIPTION/renv.lock, stackage stack.yaml, expo app.json/app.config.json).
+ */
+export function extractPhase6Dependencies(
+  manifestPath: string,
+  content: string,
+  ecosystem: Ecosystem,
+): ParsedManifestDep[] {
+  const deps: ParsedManifestDep[] = [];
+  const fileName = path.basename(manifestPath).toLowerCase();
+
+  if (ecosystem === "vscode" || ecosystem === "openvsx") {
+    try {
+      const json = JSON.parse(content) as { recommendations?: unknown[] };
+      for (const entry of json.recommendations ?? []) {
+        if (typeof entry === "string" && entry.trim()) {
+          const [rawId, ver] = entry.trim().split("@", 2);
+          deps.push({ ecosystem, name: rawId, version: ver || "latest" });
+        }
+      }
+    } catch {
+      // Ignore malformed extensions.json
+    }
+    return deps;
+  }
+
+  if (ecosystem === "mcp") {
+    try {
+      const json = JSON.parse(content) as {
+        packages?: Array<{ identifier?: string; version?: string }>;
+        mcpServers?: Record<string, { args?: unknown[]; command?: string }>;
+      };
+      if (fileName === "server.json" || Array.isArray(json.packages)) {
+        for (const pkg of json.packages ?? []) {
+          if (pkg.identifier) {
+            deps.push({
+              ecosystem: "mcp",
+              name: pkg.identifier,
+              version: pkg.version || "latest",
+            });
+          }
+        }
+      }
+      if (json.mcpServers && typeof json.mcpServers === "object") {
+        for (const [serverKey, cfg] of Object.entries(json.mcpServers)) {
+          const args = Array.isArray(cfg?.args) ? cfg.args.map(String) : [];
+          const pkgArg = args.find((a) => !a.startsWith("-"));
+          const atIdx = pkgArg ? pkgArg.lastIndexOf("@") : -1;
+          const ver = pkgArg && atIdx > 0 ? pkgArg.slice(atIdx + 1) : "latest";
+          const name = pkgArg && atIdx > 0 ? pkgArg.slice(0, atIdx) : pkgArg || serverKey;
+          deps.push({ ecosystem: "mcp", name, version: ver });
+        }
+      }
+    } catch {
+      // Ignore malformed MCP manifest
+    }
+    return deps;
+  }
+
+  if (ecosystem === "bioconductor") {
+    return extractLongTailDependencies(manifestPath, content, "cran").map((d) => ({
+      ...d,
+      ecosystem: "bioconductor",
+    }));
+  }
+
+  if (ecosystem === "stackage") {
+    let inExtraDeps = false;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const resolverMatch = trimmed.match(/^resolver\s*:\s*([A-Za-z0-9._-]+)$/);
+      if (resolverMatch?.[1]) {
+        deps.push({ ecosystem: "stackage", name: resolverMatch[1], version: resolverMatch[1] });
+        inExtraDeps = false;
+        continue;
+      }
+      if (trimmed === "extra-deps:") {
+        inExtraDeps = true;
+        continue;
+      }
+      if (inExtraDeps && !rawLine.startsWith(" ") && !trimmed.startsWith("-")) {
+        inExtraDeps = false;
+        continue;
+      }
+      if (inExtraDeps && trimmed.startsWith("-")) {
+        const entry = trimmed
+          .slice(1)
+          .trim()
+          .replace(/@sha256:.*$/, "");
+        const m = entry.match(/^([A-Za-z0-9-]+?)(?:-([0-9][A-Za-z0-9.]*))?$/);
+        if (m?.[1]) {
+          deps.push({ ecosystem: "stackage", name: m[1], version: m[2] || "latest" });
+        }
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "expo") {
+    try {
+      const json = JSON.parse(content) as {
+        expo?: { sdkVersion?: string; plugins?: unknown[] };
+        sdkVersion?: string;
+        plugins?: unknown[];
+      };
+      const root = json.expo ?? json;
+      if (root.sdkVersion) {
+        deps.push({ ecosystem: "expo", name: "expo", version: String(root.sdkVersion) });
+      }
+      for (const entry of root.plugins ?? []) {
+        const name =
+          typeof entry === "string"
+            ? entry
+            : Array.isArray(entry) && typeof entry[0] === "string"
+              ? entry[0]
+              : undefined;
+        if (name) {
+          deps.push({ ecosystem: "expo", name, version: "latest" });
+        }
+      }
+    } catch {
+      // Ignore malformed Expo config
     }
     return deps;
   }

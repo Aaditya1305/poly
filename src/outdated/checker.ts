@@ -5,6 +5,7 @@ import { resolveWorkspaceMembers } from "../workspace/config.js";
 import {
   extractBackendMobileDependencies,
   extractLongTailDependencies,
+  extractPhase6Dependencies,
   extractTier2ManifestDependencies,
 } from "../workspace/crypto.js";
 import { compareSemver } from "./semver.js";
@@ -12,6 +13,10 @@ import type { OutdatedDependency, OutdatedScanReport } from "./types.js";
 
 const REGISTRY_CACHE = new Map<string, string | null>();
 const FETCH_TIMEOUT_MS = 2500;
+
+export function clearOutdatedRegistryCache(): void {
+  REGISTRY_CACHE.clear();
+}
 
 interface RawDependencyRef {
   name: string;
@@ -254,6 +259,62 @@ async function fetchPubLatest(name: string): Promise<string | null> {
   }
 }
 
+async function fetchGoogleMavenLatest(groupId: string, artifactId: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const groupPath = groupId.replace(/\./g, "/");
+    const url = `https://dl.google.com/dl/android/maven2/${groupPath}/${encodeURIComponent(artifactId)}/maven-metadata.xml`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const xml = await res.text();
+    const release = xml.match(/<release>([^<]+)<\/release>/)?.[1]?.trim();
+    const latest = xml.match(/<latest>([^<]+)<\/latest>/)?.[1]?.trim();
+    if (release) return release;
+    if (latest) return latest;
+    const versions = Array.from(xml.matchAll(/<version>([^<]+)<\/version>/g))
+      .map((m) => m[1]?.trim())
+      .filter((v): v is string => Boolean(v));
+    return versions[versions.length - 1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJitPackLatest(groupId: string, artifactId: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://jitpack.io/api/builds/${encodeURIComponent(groupId)}/${encodeURIComponent(artifactId)}/latestOk`,
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = (await res.json()) as { version?: string };
+      if (data.version) return data.version;
+    }
+    const xmlController = new AbortController();
+    const xmlTimer = setTimeout(() => xmlController.abort(), FETCH_TIMEOUT_MS);
+    const groupPath = groupId.replace(/\./g, "/");
+    const xmlRes = await fetch(
+      `https://jitpack.io/${groupPath}/${encodeURIComponent(artifactId)}/maven-metadata.xml`,
+      { signal: xmlController.signal },
+    );
+    clearTimeout(xmlTimer);
+    if (!xmlRes.ok) return null;
+    const xml = await xmlRes.text();
+    return (
+      xml.match(/<release>([^<]+)<\/release>/)?.[1]?.trim() ??
+      xml.match(/<latest>([^<]+)<\/latest>/)?.[1]?.trim() ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function fetchMavenLatest(name: string): Promise<string | null> {
   const normalized = name.includes("/") ? name.replace("/", ":") : name;
   const cacheKey = `maven:${normalized}`;
@@ -261,6 +322,26 @@ async function fetchMavenLatest(name: string): Promise<string | null> {
 
   const [groupId, artifactId] = normalized.split(":", 2);
   if (!groupId || !artifactId) return null;
+
+  const lowerGroup = groupId.toLowerCase();
+  if (
+    lowerGroup.startsWith("androidx.") ||
+    lowerGroup.startsWith("com.android.") ||
+    lowerGroup.startsWith("com.google.android.") ||
+    lowerGroup === "com.google.firebase"
+  ) {
+    const googleVer = await fetchGoogleMavenLatest(groupId, artifactId);
+    if (googleVer) {
+      REGISTRY_CACHE.set(cacheKey, googleVer);
+      return googleVer;
+    }
+  } else if (lowerGroup.startsWith("com.github.")) {
+    const jitpackVer = await fetchJitPackLatest(groupId, artifactId);
+    if (jitpackVer) {
+      REGISTRY_CACHE.set(cacheKey, jitpackVer);
+      return jitpackVer;
+    }
+  }
 
   try {
     const controller = new AbortController();
@@ -490,6 +571,175 @@ async function fetchLuaRocksLatest(name: string): Promise<string | null> {
   }
 }
 
+async function fetchVsCodeLatest(name: string): Promise<string | null> {
+  const normalized = name.replace(/^@/, "").replace("/", ".");
+  const cacheKey = `vscode:${normalized}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery",
+      {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json;api-version=7.1-preview.1",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          filters: [{ criteria: [{ filterType: 7, value: normalized }] }],
+          flags: 0x200,
+        }),
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      results?: Array<{ extensions?: Array<{ versions?: Array<{ version?: string }> }> }>;
+    };
+    const latest = data.results?.[0]?.extensions?.[0]?.versions?.[0]?.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchOpenVsxLatest(name: string): Promise<string | null> {
+  const normalized = name.replace(/^@/, "").replace("/", ".");
+  const cacheKey = `openvsx:${normalized}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  const [publisher, ext] = normalized.split(".", 2);
+  if (!publisher || !ext) return null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://open-vsx.org/api/${encodeURIComponent(publisher)}/${encodeURIComponent(ext)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string };
+    const latest = data.version || null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchMcpLatest(name: string): Promise<string | null> {
+  const cacheKey = `mcp:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://registry.modelcontextprotocol.io/v0.1/servers?search=${encodeURIComponent(name)}&limit=10`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        servers?: Array<{
+          name?: string;
+          version?: string;
+          server?: { name?: string; version?: string };
+        }>;
+      };
+      const entries = data.servers ?? [];
+      const exact = entries.find((e) => (e.server?.name ?? e.name) === name) ?? entries[0];
+      const latest = exact?.server?.version ?? exact?.version ?? null;
+      if (latest) {
+        REGISTRY_CACHE.set(cacheKey, latest);
+        return latest;
+      }
+    }
+    const npmFallback = await fetchNpmLatest(name);
+    REGISTRY_CACHE.set(cacheKey, npmFallback);
+    return npmFallback;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchBioconductorLatest(name: string): Promise<string | null> {
+  const cacheKey = `bioconductor:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://bioconductor.org/packages/json/release/bioc/${encodeURIComponent(name)}.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = (await res.json()) as { Version?: string };
+      if (data.Version) {
+        REGISTRY_CACHE.set(cacheKey, data.Version);
+        return data.Version;
+      }
+    }
+    const cranFallback = await fetchCranLatest(name);
+    REGISTRY_CACHE.set(cacheKey, cranFallback);
+    return cranFallback;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchStackageLatest(name: string): Promise<string | null> {
+  const cacheKey = `stackage:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  if (/^(?:lts-|nightly-)/i.test(name)) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      const res = await fetch("https://www.stackage.org/download/snapshots.json", {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        REGISTRY_CACHE.set(cacheKey, null);
+        return null;
+      }
+      const data = (await res.json()) as { lts?: string; nightly?: string };
+      const latest = name.toLowerCase().startsWith("nightly-") ? data.nightly : data.lts;
+      REGISTRY_CACHE.set(cacheKey, latest || null);
+      return latest || null;
+    } catch {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+  }
+
+  return fetchHackageLatest(name);
+}
+
+async function fetchExpoLatest(name: string): Promise<string | null> {
+  return fetchNpmLatest(name === "expo-sdk" ? "expo" : name);
+}
+
 /**
  * Dispatches to registry fetcher based on ecosystem.
  */
@@ -534,6 +784,18 @@ export async function fetchLatestVersion(
       return fetchCpanLatest(name);
     case "luarocks":
       return fetchLuaRocksLatest(name);
+    case "vscode":
+      return fetchVsCodeLatest(name);
+    case "openvsx":
+      return fetchOpenVsxLatest(name);
+    case "mcp":
+      return fetchMcpLatest(name);
+    case "bioconductor":
+      return fetchBioconductorLatest(name);
+    case "stackage":
+      return fetchStackageLatest(name);
+    case "expo":
+      return fetchExpoLatest(name);
     default:
       return null;
   }
@@ -711,6 +973,23 @@ function extractDeclaredDependencies(
     case "cpan":
     case "luarocks": {
       for (const item of extractLongTailDependencies(manifestPath, content, ecosystem)) {
+        if (item.version === "any" || item.version === "latest") continue;
+        deps.push({
+          name: item.name,
+          version: item.version,
+          ecosystem: item.ecosystem,
+          memberPath,
+        });
+      }
+      break;
+    }
+    case "vscode":
+    case "openvsx":
+    case "mcp":
+    case "bioconductor":
+    case "stackage":
+    case "expo": {
+      for (const item of extractPhase6Dependencies(manifestPath, content, ecosystem)) {
         if (item.version === "any" || item.version === "latest") continue;
         deps.push({
           name: item.name,

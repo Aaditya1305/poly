@@ -2,6 +2,7 @@ import { BACKEND_MOBILE_ADAPTERS } from "./backend-mobile.js";
 import { CORE_ADAPTERS } from "./core.js";
 import { CPP_JULIA_ADAPTERS } from "./cpp-julia.js";
 import { LONGTAIL_ADAPTERS } from "./longtail.js";
+import { PHASE6_ADAPTERS } from "./phase6.js";
 import { engineRegistry } from "./registry.js";
 import { TIER2_MANIFEST_ADAPTERS } from "./tier2-manifest.js";
 
@@ -12,6 +13,7 @@ for (const adapter of [
   ...CPP_JULIA_ADAPTERS,
   ...TIER2_MANIFEST_ADAPTERS,
   ...LONGTAIL_ADAPTERS,
+  ...PHASE6_ADAPTERS,
 ]) {
   engineRegistry.register(adapter);
 }
@@ -62,6 +64,34 @@ export {
   hackageAdapter,
   luarocksAdapter,
 } from "./longtail.js";
+export {
+  PHASE6_ADAPTERS,
+  bioconductorAdapter,
+  expoAdapter,
+  mcpAdapter,
+  openvsxAdapter,
+  stackageAdapter,
+  vscodeAdapter,
+} from "./phase6.js";
+export {
+  ensureGradleRepository,
+  ensurePomRepository,
+  inferJvmRepositoryKind,
+  type JvmExternalRepoKind,
+} from "./mutators/jvm.js";
+export {
+  formatBioconductorInstallScript,
+  inspectExpoCompatibility,
+  mutateBioconductorDescription,
+  mutateExpoAppConfig,
+  mutateMcpManifest,
+  mutateStackYaml,
+  mutateVscodeExtensionsJson,
+  normalizeExtensionId,
+  normalizeMcpServerName,
+  type ExpoCompatibilityIssue,
+  type ExpoCompatibilityReport,
+} from "./mutators/phase6.js";
 export { NodeEngine, type NodeCli } from "./node.js";
 export { PythonEngine, type PythonCli } from "./python.js";
 export {
