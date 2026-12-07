@@ -3,7 +3,7 @@
   "name": "io.github.RitualDev-Lab/poly",
   "title": "Poly",
   "description": "Universal polyglot dependency orchestrator MCP server for Node.js, Python, Rust, and Go.",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "websiteUrl": "https://poly.ritualdev.in/",
   "repository": {
     "url": "https://github.com/RitualDev-Lab/poly",
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "@ritualdev-lab/poly",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "transport": {
         "type": "stdio"
       }
