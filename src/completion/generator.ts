@@ -330,9 +330,17 @@ _poly "\$@"
  * Generates completion script for Fish.
  */
 function generateFishCompletion(): string {
-  const fishEntries = POLY_COMMANDS.map(
-    (c) =>
-      `complete -c poly -n "__fish_use_subcommand" -a ${c.name} -d '${c.description.replace(/'/g, "")}'`,
+  const fishEntries = POLY_COMMANDS.flatMap((c) => [
+    `complete -c poly -n "__fish_use_subcommand" -a ${c.name} -d '${c.description.replace(/'/g, "")}'`,
+    ...(c.aliases || []).map(
+      (alias) => `complete -c poly -n "__fish_use_subcommand" -a ${alias} -d 'Alias for ${c.name}'`,
+    ),
+  ]).join("\n");
+
+  const fishFlags = POLY_FLAGS.map((flag) =>
+    flag.startsWith("--")
+      ? `complete -c poly -l ${flag.slice(2)}`
+      : `complete -c poly -s ${flag.slice(1)}`,
   ).join("\n");
 
   return `# ⚡ Poly Fish Tab Completion
@@ -342,9 +350,12 @@ complete -c poly -f
 # Commands
 ${fishEntries}
 
+# Flags
+${fishFlags}
+
 # Dynamic completions
 complete -c poly -n "__fish_seen_subcommand_from completion" -a "bash zsh fish powershell"
-complete -c poly -n "__fish_seen_subcommand_from which" -a "npm pypi cargo go"
+complete -c poly -n "__fish_seen_subcommand_from which" -a "${engineRegistry.listEcosystems().join(" ")}"
 complete -c poly -n "__fish_seen_subcommand_from mcp" -a "install"
 complete -c poly -n "__fish_seen_subcommand_from cache" -a "save restore clean status purge"
 complete -c poly -n "__fish_seen_subcommand_from run" -a "(poly __complete run 2>/dev/null)"
