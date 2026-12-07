@@ -6,6 +6,7 @@ import { PHASE6_ADAPTERS } from "./phase6.js";
 import { PHASE7_ADAPTERS } from "./phase7.js";
 import { PHASE8_ADAPTERS } from "./phase8.js";
 import { PHASE9_ADAPTERS } from "./phase9.js";
+import { PHASE10_ADAPTERS } from "./phase10.js";
 import { engineRegistry } from "./registry.js";
 import { TIER2_MANIFEST_ADAPTERS } from "./tier2-manifest.js";
 
@@ -20,6 +21,7 @@ for (const adapter of [
   ...PHASE7_ADAPTERS,
   ...PHASE8_ADAPTERS,
   ...PHASE9_ADAPTERS,
+  ...PHASE10_ADAPTERS,
 ]) {
   engineRegistry.register(adapter);
 }
@@ -165,6 +167,29 @@ export {
   parseFlakeLock,
   type FlakeLockInputNode,
 } from "./mutators/phase9.js";
+export {
+  PHASE10_ADAPTERS,
+  apkAdapter,
+  aptAdapter,
+  chocolateyAdapter,
+  dnfAdapter,
+  homebrewAdapter,
+  macportsAdapter,
+  pacmanAdapter,
+  scoopAdapter,
+  wingetAdapter,
+} from "./phase10.js";
+export {
+  mutateApkManifest,
+  mutateAptfile,
+  mutateBrewfile,
+  mutateChocolateyConfig,
+  mutateDnfPackages,
+  mutatePacmanManifest,
+  mutatePortfile,
+  mutateScoopfileJson,
+  mutateWingetManifest,
+} from "./mutators/phase10.js";
 export { NodeEngine, type NodeCli } from "./node.js";
 export { PythonEngine, type PythonCli } from "./python.js";
 export {

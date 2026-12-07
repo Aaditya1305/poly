@@ -274,6 +274,9 @@ const loadPhase8Group: EngineGroupLoader = async () =>
 const loadPhase9Group: EngineGroupLoader = async () =>
   Array.from((await import("./phase9.js")).PHASE9_ADAPTERS);
 
+const loadPhase10Group: EngineGroupLoader = async () =>
+  Array.from((await import("./phase10.js")).PHASE10_ADAPTERS);
+
 // Lightweight descriptors registered immediately (0 heavy module imports at CLI startup)
 const LAZY_DESCRIPTORS: Array<{
   meta: Omit<EngineAdapter, "createEngine">;
@@ -1187,6 +1190,149 @@ const LAZY_DESCRIPTORS: Array<{
       sbomPurlType: "guix",
       defaultCli: "guix",
       supportedClis: ["guix"],
+    },
+  },
+  // Phase 10 OS & System Package Managers
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "homebrew",
+      ecosystem: "homebrew",
+      aliases: ["brew", "cask"],
+      purlTypes: ["homebrew", "brew"],
+      manifests: ["Brewfile"],
+      lockfiles: ["Brewfile.lock.json"],
+      sbomPurlType: "brew",
+      defaultCli: "brew",
+      supportedClis: ["brew"],
+      injectRegistryEnv: (e, env) => {
+        env.HOMEBREW_BOTTLE_DOMAIN = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "macports",
+      ecosystem: "macports",
+      aliases: ["port", "ports"],
+      purlTypes: ["macports"],
+      manifests: ["Portfile"],
+      lockfiles: [],
+      sbomPurlType: "macports",
+      defaultCli: "port",
+      supportedClis: ["port"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "scoop",
+      ecosystem: "scoop",
+      aliases: ["scoopfile"],
+      purlTypes: ["scoop"],
+      manifests: ["scoopfile.json"],
+      lockfiles: [],
+      sbomPurlType: "scoop",
+      defaultCli: "scoop",
+      supportedClis: ["scoop"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "winget",
+      ecosystem: "winget",
+      aliases: ["windows-package-manager"],
+      purlTypes: ["winget"],
+      manifests: ["packages.winget", "winget.yaml", "configuration.dsc.yaml"],
+      lockfiles: [],
+      sbomPurlType: "winget",
+      defaultCli: "winget",
+      supportedClis: ["winget"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "chocolatey",
+      ecosystem: "chocolatey",
+      aliases: ["choco"],
+      purlTypes: ["chocolatey", "choco"],
+      manifests: ["packages.config", "chocolatey.config"],
+      lockfiles: [],
+      sbomPurlType: "chocolatey",
+      defaultCli: "choco",
+      supportedClis: ["choco"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "apt",
+      ecosystem: "apt",
+      aliases: ["apt-get", "deb", "debian", "ubuntu"],
+      purlTypes: ["apt", "deb"],
+      manifests: ["Aptfile", "apt-packages.txt"],
+      lockfiles: [],
+      osvEcosystem: "Debian",
+      sbomPurlType: "deb",
+      defaultCli: "apt-get",
+      supportedClis: ["apt-get", "apt"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "dnf",
+      ecosystem: "dnf",
+      aliases: ["yum", "rpm", "fedora", "rhel"],
+      purlTypes: ["dnf", "rpm"],
+      manifests: ["rpms.in.yaml", "dnf-packages.txt"],
+      lockfiles: ["rpms.lock.yaml"],
+      osvEcosystem: "Red Hat",
+      sbomPurlType: "rpm",
+      defaultCli: "dnf",
+      supportedClis: ["dnf", "yum"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "pacman",
+      ecosystem: "pacman",
+      aliases: ["aur", "arch", "yay", "paru"],
+      purlTypes: ["pacman", "alpm", "aur"],
+      manifests: ["PKGBUILD", "aur-packages.txt"],
+      lockfiles: [".SRCINFO"],
+      osvEcosystem: "Arch Linux",
+      sbomPurlType: "alpm",
+      defaultCli: "pacman",
+      supportedClis: ["pacman", "yay", "paru"],
+    },
+  },
+  {
+    groupKey: "phase10",
+    loader: loadPhase10Group,
+    meta: {
+      id: "apk",
+      ecosystem: "apk",
+      aliases: ["alpine"],
+      purlTypes: ["apk"],
+      manifests: ["APKBUILD", "apk-packages.txt"],
+      lockfiles: [],
+      osvEcosystem: "Alpine",
+      sbomPurlType: "apk",
+      defaultCli: "apk",
+      supportedClis: ["apk"],
     },
   },
 ];

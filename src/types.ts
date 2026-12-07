@@ -54,7 +54,16 @@ export type BuiltinEcosystem =
   | "godot"
   | "bcr"
   | "nix"
-  | "guix";
+  | "guix"
+  | "homebrew"
+  | "macports"
+  | "scoop"
+  | "winget"
+  | "chocolatey"
+  | "apt"
+  | "dnf"
+  | "pacman"
+  | "apk";
 export type Ecosystem = BuiltinEcosystem | (string & {});
 
 export interface CustomEngineDefinition {

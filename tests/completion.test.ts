@@ -92,6 +92,15 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
       "bcr",
       "nix",
       "guix",
+      "homebrew",
+      "macports",
+      "scoop",
+      "winget",
+      "chocolatey",
+      "apt",
+      "dnf",
+      "pacman",
+      "apk",
     ]);
   });
 

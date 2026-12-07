@@ -1005,6 +1005,65 @@ export async function fetchRegistryMetadata(
       return meta;
     }
 
+    if (ecosystem === "homebrew") {
+      const cleanName = packageName.includes("/")
+        ? (packageName.split("/").pop() ?? packageName)
+        : packageName;
+      const res = await fetch(
+        `https://formulae.brew.sh/api/formula/${encodeURIComponent(cleanName)}.json`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        versions?: { stable?: string };
+        license?: string;
+      };
+      const ver = data.versions?.stable;
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (ver) {
+        versions[ver] = { version: ver, license: normalizeLicenseString(data.license) };
+      }
+      const meta: RegistryMetadata = {
+        name: cleanName,
+        ecosystem: "homebrew",
+        latestVersion: ver,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "pacman") {
+      const res = await fetch(
+        `https://aur.archlinux.org/rpc/v5/info?arg[]=${encodeURIComponent(packageName)}`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        results?: Array<{ Version?: string; License?: string[] }>;
+      };
+      const item = data.results?.[0];
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (item?.Version) {
+        versions[item.Version] = {
+          version: item.Version,
+          license: normalizeLicenseString(item.License?.[0]),
+        };
+      }
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "pacman",
+        latestVersion: item?.Version,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
     clearTimeout(timer);
     return null;
   } catch {

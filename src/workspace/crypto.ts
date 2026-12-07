@@ -416,6 +416,20 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
       }
       break;
     }
+    case "homebrew":
+    case "macports":
+    case "scoop":
+    case "winget":
+    case "chocolatey":
+    case "apt":
+    case "dnf":
+    case "pacman":
+    case "apk": {
+      for (const item of extractPhase10Dependencies(manifestPath, content, ecosystem)) {
+        deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
+      }
+      break;
+    }
   }
 
   return deps.sort();
@@ -1486,6 +1500,159 @@ export function extractPhase9Dependencies(
       }
     }
     return deps;
+  }
+
+  return deps;
+}
+
+function extractLinePackageList(
+  content: string,
+  ecosystem: Ecosystem,
+  sepRegex: RegExp,
+): ParsedManifestDep[] {
+  const out: ParsedManifestDep[] = [];
+  for (const rawLine of content.split(/\r?\n/)) {
+    const trimmed = rawLine.replace(/#.*$/, "").trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(sepRegex);
+    if (parts[0]) {
+      out.push({ ecosystem, name: parts[0].trim(), version: parts[1]?.trim() || "latest" });
+    }
+  }
+  return out;
+}
+
+/**
+ * Extracts dependency declarations for Phase 10 OS & system package managers
+ * (homebrew, macports, scoop, winget, chocolatey, apt, dnf, pacman, apk).
+ */
+export function extractPhase10Dependencies(
+  manifestPath: string,
+  content: string,
+  ecosystem: Ecosystem,
+): ParsedManifestDep[] {
+  const deps: ParsedManifestDep[] = [];
+  const fileName = path.basename(manifestPath).toLowerCase();
+
+  if (ecosystem === "homebrew") {
+    for (const m of content.matchAll(/^\s*(?:brew|cask)\s+["']([^"']+)["']/gm)) {
+      if (m[1]) deps.push({ ecosystem: "homebrew", name: m[1], version: "latest" });
+    }
+    return deps;
+  }
+
+  if (ecosystem === "macports") {
+    for (const m of content.matchAll(/\bport:([A-Za-z0-9_.-]+)/g)) {
+      if (m[1]) deps.push({ ecosystem: "macports", name: m[1], version: "latest" });
+    }
+    return deps;
+  }
+
+  if (ecosystem === "scoop") {
+    try {
+      const json = JSON.parse(content) as {
+        apps?: Array<{ Name?: string; Version?: string }>;
+      };
+      for (const app of json.apps ?? []) {
+        if (app.Name) {
+          deps.push({ ecosystem: "scoop", name: app.Name, version: app.Version || "latest" });
+        }
+      }
+    } catch {
+      // Ignore malformed scoopfile.json
+    }
+    return deps;
+  }
+
+  if (ecosystem === "winget") {
+    let lastId: string | undefined;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const idMatch = rawLine.match(/PackageIdentifier\s*:\s*["']?([^"'\s#]+)["']?/);
+      if (idMatch?.[1]) {
+        lastId = idMatch[1];
+        deps.push({ ecosystem: "winget", name: lastId, version: "latest" });
+        continue;
+      }
+      const verMatch = rawLine.match(/^\s*Version\s*:\s*["']?([^"'\s#]+)["']?/);
+      if (verMatch?.[1] && lastId) {
+        deps[deps.length - 1].version = verMatch[1];
+        lastId = undefined;
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "chocolatey") {
+    for (const m of content.matchAll(/<package\b[^>]*>/gi)) {
+      const tag = m[0];
+      const id = tag.match(/\bid=["']([^"']+)["']/i)?.[1];
+      const ver = tag.match(/\bversion=["']([^"']+)["']/i)?.[1];
+      if (id) deps.push({ ecosystem: "chocolatey", name: id, version: ver || "latest" });
+    }
+    return deps;
+  }
+
+  if (ecosystem === "apt") {
+    return extractLinePackageList(content, "apt", /=/);
+  }
+
+  if (ecosystem === "dnf") {
+    if (fileName.endsWith(".yaml") || /^packages\s*:/m.test(content)) {
+      let inPkgs = false;
+      for (const rawLine of content.split(/\r?\n/)) {
+        const trimmed = rawLine.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        if (trimmed === "packages:") {
+          inPkgs = true;
+          continue;
+        }
+        if (inPkgs && /^\S/.test(rawLine) && !trimmed.startsWith("-")) {
+          inPkgs = false;
+          continue;
+        }
+        if (inPkgs && trimmed.startsWith("-")) {
+          const item = trimmed.slice(1).trim();
+          const m = item.match(/^([A-Za-z0-9_+.-]+?)(?:-([0-9][A-Za-z0-9._-]*))?$/);
+          if (m?.[1]) deps.push({ ecosystem: "dnf", name: m[1], version: m[2] || "latest" });
+        }
+      }
+      return deps;
+    }
+    return extractLinePackageList(content, "dnf", /-(?=[0-9])/);
+  }
+
+  if (ecosystem === "pacman") {
+    if (fileName === "pkgbuild" || /^depends\s*=\s*\(/m.test(content)) {
+      for (const blockMatch of content.matchAll(
+        /(?:^|\n)(?:depends|makedepends)\s*=\s*\(([^)]*)\)/g,
+      )) {
+        for (const item of blockMatch[1].matchAll(
+          /["']([A-Za-z0-9_@.+_-]+?)(?:(?:>=|<=|=)([^"']+))?["']/g,
+        )) {
+          if (item[1]) {
+            deps.push({ ecosystem: "pacman", name: item[1], version: item[2] || "latest" });
+          }
+        }
+      }
+      return deps;
+    }
+    return extractLinePackageList(content, "pacman", /=/);
+  }
+
+  if (ecosystem === "apk") {
+    if (fileName === "apkbuild" || /^depends\s*=\s*["']/m.test(content)) {
+      for (const blockMatch of content.matchAll(
+        /(?:^|\n)(?:depends|makedepends)\s*=\s*"([^"]*)"/g,
+      )) {
+        for (const tok of blockMatch[1].trim().split(/\s+/)) {
+          if (!tok) continue;
+          const [n, v] = tok.split("=", 2);
+          if (n) deps.push({ ecosystem: "apk", name: n, version: v || "latest" });
+        }
+      }
+      return deps;
+    }
+    return extractLinePackageList(content, "apk", /=/);
   }
 
   return deps;

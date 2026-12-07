@@ -9,6 +9,7 @@ import {
   extractPhase7Dependencies,
   extractPhase8Dependencies,
   extractPhase9Dependencies,
+  extractPhase10Dependencies,
   extractTier2ManifestDependencies,
 } from "../workspace/crypto.js";
 import { compareSemver } from "./semver.js";
@@ -1331,6 +1332,284 @@ async function fetchGuixLatest(name: string): Promise<string | null> {
   }
 }
 
+async function fetchHomebrewLatest(name: string): Promise<string | null> {
+  const cleanName = name.includes("/") ? (name.split("/").pop() ?? name) : name;
+  const cacheKey = `homebrew:${cleanName}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://formulae.brew.sh/api/formula/${encodeURIComponent(cleanName)}.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    if (res.ok) {
+      clearTimeout(timer);
+      const data = (await res.json()) as { versions?: { stable?: string } };
+      const latest = data.versions?.stable ?? null;
+      REGISTRY_CACHE.set(cacheKey, latest);
+      return latest;
+    }
+    const caskRes = await fetch(
+      `https://formulae.brew.sh/api/cask/${encodeURIComponent(cleanName)}.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!caskRes.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const caskData = (await caskRes.json()) as { version?: string };
+    const latest = caskData.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchMacPortsLatest(name: string): Promise<string | null> {
+  const cacheKey = `macports:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://ports.macports.org/api/v1/ports/${encodeURIComponent(name)}/`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string };
+    const latest = data.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchScoopLatest(name: string): Promise<string | null> {
+  const cacheKey = `scoop:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://raw.githubusercontent.com/ScoopInstaller/Main/master/bucket/${encodeURIComponent(name)}.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string };
+    const latest = data.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchWingetLatest(id: string): Promise<string | null> {
+  const cacheKey = `winget:${id}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  const firstDot = id.indexOf(".");
+  if (firstDot === -1) return null;
+  const letter = id[0].toLowerCase();
+  const publisher = id.slice(0, firstDot);
+  const pkgPath = id.slice(firstDot + 1).replace(/\./g, "/");
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/${letter}/${publisher}/${pkgPath}`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "poly-cli" },
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const entries = (await res.json()) as Array<{ name?: string; type?: string }>;
+    const dirs = entries.filter((e) => e.type === "dir" && e.name).map((e) => e.name as string);
+    const latest =
+      dirs.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchChocolateyLatest(name: string): Promise<string | null> {
+  const cacheKey = `chocolatey:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://community.chocolatey.org/api/v2/FindPackagesById()?id='${encodeURIComponent(name)}'`,
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const text = await res.text();
+    const versions = Array.from(text.matchAll(/<d:Version>([^<]+)<\/d:Version>/g))
+      .map((m) => m[1]?.trim())
+      .filter((v): v is string => Boolean(v));
+    const latest =
+      versions.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchAptLatest(name: string): Promise<string | null> {
+  const cacheKey = `apt:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://sources.debian.org/api/src/${encodeURIComponent(name)}/`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { versions?: Array<{ version?: string }> };
+    const latest = data.versions?.[0]?.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchDnfLatest(name: string): Promise<string | null> {
+  const cacheKey = `dnf:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://mdapi.fedoraproject.org/rawhide/pkg/${encodeURIComponent(name)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string };
+    const latest = data.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchPacmanLatest(name: string): Promise<string | null> {
+  const cacheKey = `pacman:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://aur.archlinux.org/rpc/v5/info?arg[]=${encodeURIComponent(name)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { results?: Array<{ Version?: string }> };
+      const ver = data.results?.[0]?.Version;
+      if (ver) {
+        clearTimeout(timer);
+        REGISTRY_CACHE.set(cacheKey, ver);
+        return ver;
+      }
+    }
+    const archRes = await fetch(
+      `https://archlinux.org/packages/search/json/?name=${encodeURIComponent(name)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!archRes.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const archData = (await archRes.json()) as { results?: Array<{ pkgver?: string }> };
+    const latest = archData.results?.[0]?.pkgver ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchApkLatest(name: string): Promise<string | null> {
+  const cacheKey = `apk:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://repology.org/api/v1/project/${encodeURIComponent(name)}`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json", "User-Agent": "poly-cli" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as Array<{ repo?: string; version?: string }>;
+    const alpine = data.find((item) => item.repo?.startsWith("alpine_"));
+    const latest = alpine?.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
 /**
  * Dispatches to registry fetcher based on ecosystem.
  */
@@ -1425,6 +1704,24 @@ export async function fetchLatestVersion(
       return fetchNixLatest(name);
     case "guix":
       return fetchGuixLatest(name);
+    case "homebrew":
+      return fetchHomebrewLatest(name);
+    case "macports":
+      return fetchMacPortsLatest(name);
+    case "scoop":
+      return fetchScoopLatest(name);
+    case "winget":
+      return fetchWingetLatest(name);
+    case "chocolatey":
+      return fetchChocolateyLatest(name);
+    case "apt":
+      return fetchAptLatest(name);
+    case "dnf":
+      return fetchDnfLatest(name);
+    case "pacman":
+      return fetchPacmanLatest(name);
+    case "apk":
+      return fetchApkLatest(name);
     default:
       return null;
   }
@@ -1671,6 +1968,26 @@ function extractDeclaredDependencies(
     case "nix":
     case "guix": {
       for (const item of extractPhase9Dependencies(manifestPath, content, ecosystem)) {
+        if (item.version === "any" || item.version === "latest") continue;
+        deps.push({
+          name: item.name,
+          version: item.version,
+          ecosystem: item.ecosystem,
+          memberPath,
+        });
+      }
+      break;
+    }
+    case "homebrew":
+    case "macports":
+    case "scoop":
+    case "winget":
+    case "chocolatey":
+    case "apt":
+    case "dnf":
+    case "pacman":
+    case "apk": {
+      for (const item of extractPhase10Dependencies(manifestPath, content, ecosystem)) {
         if (item.version === "any" || item.version === "latest") continue;
         deps.push({
           name: item.name,
