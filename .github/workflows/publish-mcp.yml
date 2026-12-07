@@ -106,4 +106,15 @@ jobs:
         run: |
           set -euo pipefail
           trap 'if [ -f server.json.bak ]; then mv server.json.bak server.json; fi' EXIT
-          ./mcp-publisher publish
+          set +e
+          OUT=$(./mcp-publisher publish 2>&1)
+          STATUS=$?
+          set -e
+          echo "$OUT"
+          if [ "$STATUS" -ne 0 ]; then
+            if echo "$OUT" | grep -qi "cannot publish duplicate version"; then
+              echo "::notice::MCP Registry version already published; skipping duplicate publish."
+              exit 0
+            fi
+            exit "$STATUS"
+          fi
