@@ -974,6 +974,37 @@ export async function fetchRegistryMetadata(
       return meta;
     }
 
+    if (ecosystem === "bcr") {
+      const base = mirrorBase || "https://bcr.bazel.build/modules";
+      const res = await fetch(`${base}/${encodeURIComponent(packageName)}/metadata.json`, {
+        signal: controller.signal,
+        headers,
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        versions?: string[];
+        yanked_versions?: Record<string, string>;
+      };
+      const yanked = data.yanked_versions ?? {};
+      const versions: Record<string, PackageVersionMetadata> = {};
+      let latestVersion: string | undefined;
+      for (const v of data.versions ?? []) {
+        if (yanked[v]) continue;
+        latestVersion = v;
+        versions[v] = { version: v, license: "Apache-2.0" };
+      }
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "bcr",
+        latestVersion,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
     clearTimeout(timer);
     return null;
   } catch {

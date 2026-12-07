@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { findMatchingBraceEnd, parseZigZonDependencies } from "../engines/mutators/phase7.js";
 import { parseOciImageRef, parseTerraformLockHcl } from "../engines/mutators/phase8.js";
+import { parseFlakeLock } from "../engines/mutators/phase9.js";
 import type { Ecosystem } from "../types.js";
 
 export interface ParsedManifestDep {
@@ -403,6 +404,14 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "openupm":
     case "godot": {
       for (const item of extractPhase8Dependencies(manifestPath, content, ecosystem)) {
+        deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
+      }
+      break;
+    }
+    case "bcr":
+    case "nix":
+    case "guix": {
+      for (const item of extractPhase9Dependencies(manifestPath, content, ecosystem)) {
         deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
       }
       break;
@@ -1397,6 +1406,83 @@ export function extractPhase8Dependencies(
           addonVer = cfgText.match(/^version\s*=\s*["']([^"']+)["']/m)?.[1] || "latest";
         }
         deps.push({ ecosystem: "godot", name: addonName, version: addonVer });
+      }
+    }
+    return deps;
+  }
+
+  return deps;
+}
+
+/**
+ * Extracts dependency declarations for Phase 9 reproducible build systems
+ * (bcr MODULE.bazel, nix flake.nix / flake.lock, guix manifest.scm / channels.scm).
+ */
+export function extractPhase9Dependencies(
+  manifestPath: string,
+  content: string,
+  ecosystem: Ecosystem,
+): ParsedManifestDep[] {
+  const deps: ParsedManifestDep[] = [];
+  const fileName = path.basename(manifestPath).toLowerCase();
+
+  if (ecosystem === "bcr") {
+    for (const m of content.matchAll(
+      /bazel_dep\(\s*name\s*=\s*["']([^"']+)["'](?:\s*,\s*version\s*=\s*["']([^"']+)["'])?/g,
+    )) {
+      if (m[1]) {
+        deps.push({ ecosystem: "bcr", name: m[1], version: m[2] || "latest" });
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "nix") {
+    const lockPath =
+      fileName === "flake.lock"
+        ? manifestPath
+        : path.join(path.dirname(manifestPath), "flake.lock");
+    if (fs.existsSync(lockPath)) {
+      const lockText = fileName === "flake.lock" ? content : fs.readFileSync(lockPath, "utf-8");
+      const nodes = parseFlakeLock(lockText);
+      for (const node of nodes) {
+        const refName = node.owner && node.repo ? `${node.owner}/${node.repo}` : node.name;
+        const ver = node.rev ? node.rev.slice(0, 12) : "latest";
+        deps.push({ ecosystem: "nix", name: refName, version: ver });
+      }
+      if (deps.length > 0) return deps;
+    }
+
+    for (const m of content.matchAll(/(?:inputs\.)?([A-Za-z0-9_-]+)\.url\s*=\s*"([^"]+)"/g)) {
+      if (m[1] && m[2]) {
+        const gh = m[2].match(/^github:([^/]+\/[^/]+)(?:\/([^/]+))?/);
+        deps.push({
+          ecosystem: "nix",
+          name: gh?.[1] ?? m[1],
+          version: gh?.[2] ?? "latest",
+        });
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "guix") {
+    if (fileName === "channels.scm" || /\(channel\b/.test(content)) {
+      for (const m of content.matchAll(
+        /\(channel[\s\S]*?\(name\s+'([A-Za-z0-9_-]+)\)[\s\S]*?(?:\(branch\s+"([^"]+)"\))?/g,
+      )) {
+        if (m[1]) {
+          deps.push({ ecosystem: "guix", name: m[1], version: m[2] || "latest" });
+        }
+      }
+      return deps;
+    }
+
+    const listMatch = content.match(/\(list([\s\S]*?)\)/);
+    const inner = listMatch?.[1] ?? content;
+    for (const m of inner.matchAll(/"([A-Za-z0-9_+.-]+?)(?:@([^"]+))?"/g)) {
+      if (m[1]) {
+        deps.push({ ecosystem: "guix", name: m[1], version: m[2] || "latest" });
       }
     }
     return deps;

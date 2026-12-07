@@ -51,7 +51,10 @@ export type BuiltinEcosystem =
   | "helm"
   | "ansible"
   | "openupm"
-  | "godot";
+  | "godot"
+  | "bcr"
+  | "nix"
+  | "guix";
 export type Ecosystem = BuiltinEcosystem | (string & {});
 
 export interface CustomEngineDefinition {

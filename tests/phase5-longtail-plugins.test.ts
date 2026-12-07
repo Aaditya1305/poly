@@ -113,9 +113,9 @@ test("Phase 5 Engines - Resolves CLI args for cabal/stack, CRAN Rscript, cpanm, 
 
 test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands templates, detects & locks", () => {
   const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-phase5-custom-"));
-  const bazelDir = path.join(wsDir, "svc-bazel");
+  const buckDir = path.join(wsDir, "svc-buck");
   const odinDir = path.join(wsDir, "svc-odin");
-  fs.mkdirSync(bazelDir, { recursive: true });
+  fs.mkdirSync(buckDir, { recursive: true });
   fs.mkdirSync(odinDir, { recursive: true });
 
   fs.writeFileSync(
@@ -124,13 +124,13 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
       'name = "custom-polyglot"',
       "",
       "[workspace]",
-      'members = ["svc-bazel", "svc-odin"]',
+      'members = ["svc-buck", "svc-odin"]',
       "",
-      "[engines.custom.bazel]",
-      'manifest = "MODULE.bazel"',
-      'lockfile = "MODULE.bazel.lock"',
-      'command = "bazel"',
-      'aliases = ["bzl"]',
+      "[engines.custom.buck2]",
+      'manifest = "BUCK"',
+      'lockfile = "BUCK.lock"',
+      'command = "buck2"',
+      'aliases = ["buck"]',
       'add = "mod tidy --dep={name}@{cleanVersion}"',
       'remove = "mod tidy --rm={name}"',
       'install = "fetch //..."',
@@ -145,25 +145,22 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
       "",
     ].join("\n"),
   );
-  fs.writeFileSync(
-    path.join(bazelDir, "MODULE.bazel"),
-    'bazel_dep(name = "rules_cc", version = "0.0.10")\n',
-  );
-  fs.writeFileSync(path.join(bazelDir, "MODULE.bazel.lock"), "{}\n");
+  fs.writeFileSync(path.join(buckDir, "BUCK"), 'buck_dep(name = "rules_cc", version = "0.0.10")\n');
+  fs.writeFileSync(path.join(buckDir, "BUCK.lock"), "{}\n");
   fs.writeFileSync(path.join(odinDir, "app.odinpkg"), 'name = "demo"\n');
 
   try {
     const config = loadWorkspaceConfig(wsDir);
-    assert.ok(config?.engines?.custom?.bazel);
+    assert.ok(config?.engines?.custom?.buck2);
     assert.ok(config?.engines?.custom?.odin);
 
     // Detection picks up both exact and glob custom manifests
-    assert.equal(detectContexts(bazelDir)[0]?.ecosystem, "bazel");
+    assert.equal(detectContexts(buckDir)[0]?.ecosystem, "buck2");
     assert.equal(detectContexts(odinDir)[0]?.ecosystem, "odin");
 
     // Command template expansion omits dangling @ when version missing
-    const pkgNoVer = parsePackageSpec("bazel:rules_go");
-    const pkgVer = parsePackageSpec("bzl:rules_cc@0.0.10");
+    const pkgNoVer = parsePackageSpec("buck2:rules_go");
+    const pkgVer = parsePackageSpec("buck:rules_cc@0.0.10");
     assert.deepEqual(expandCommandTemplate("mod tidy --dep={name}@{cleanVersion}", [], pkgVer), [
       "mod",
       "tidy",
@@ -175,13 +172,13 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
       "--dep=rules_go",
     ]);
 
-    const bazelEngine = engineRegistry.createEngine("bazel");
-    assert.deepEqual(bazelEngine.resolveAddArgs(pkgVer), {
-      command: "bazel",
+    const buckEngine = engineRegistry.createEngine("buck2");
+    assert.deepEqual(buckEngine.resolveAddArgs(pkgVer), {
+      command: "buck2",
       args: ["mod", "tidy", "--dep=rules_cc@0.0.10"],
     });
-    assert.deepEqual(bazelEngine.resolveInstallArgs(), {
-      command: "bazel",
+    assert.deepEqual(buckEngine.resolveInstallArgs(), {
+      command: "buck2",
       args: ["fetch", "//..."],
     });
 
@@ -195,7 +192,7 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
     assert.equal(lock.members.length, 2);
     assert.equal(verifyCompositeLockfile(wsDir).isDrifted, false);
   } finally {
-    engineRegistry.unregister("bazel");
+    engineRegistry.unregister("buck2");
     engineRegistry.unregister("odin");
     fs.rmSync(wsDir, { recursive: true, force: true });
   }

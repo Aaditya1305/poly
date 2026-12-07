@@ -5,6 +5,7 @@ import { LONGTAIL_ADAPTERS } from "./longtail.js";
 import { PHASE6_ADAPTERS } from "./phase6.js";
 import { PHASE7_ADAPTERS } from "./phase7.js";
 import { PHASE8_ADAPTERS } from "./phase8.js";
+import { PHASE9_ADAPTERS } from "./phase9.js";
 import { engineRegistry } from "./registry.js";
 import { TIER2_MANIFEST_ADAPTERS } from "./tier2-manifest.js";
 
@@ -18,6 +19,7 @@ for (const adapter of [
   ...PHASE6_ADAPTERS,
   ...PHASE7_ADAPTERS,
   ...PHASE8_ADAPTERS,
+  ...PHASE9_ADAPTERS,
 ]) {
   engineRegistry.register(adapter);
 }
@@ -150,6 +152,19 @@ export {
   type OciImageRef,
   type TerraformProviderLock,
 } from "./mutators/phase8.js";
+export {
+  PHASE9_ADAPTERS,
+  bcrAdapter,
+  guixAdapter,
+  nixAdapter,
+} from "./phase9.js";
+export {
+  mutateBazelModule,
+  mutateFlakeNix,
+  mutateGuixManifest,
+  parseFlakeLock,
+  type FlakeLockInputNode,
+} from "./mutators/phase9.js";
 export { NodeEngine, type NodeCli } from "./node.js";
 export { PythonEngine, type PythonCli } from "./python.js";
 export {

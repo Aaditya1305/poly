@@ -8,6 +8,7 @@ import {
   extractPhase6Dependencies,
   extractPhase7Dependencies,
   extractPhase8Dependencies,
+  extractPhase9Dependencies,
   extractTier2ManifestDependencies,
 } from "../workspace/crypto.js";
 import { compareSemver } from "./semver.js";
@@ -1242,6 +1243,94 @@ async function fetchGodotLatest(name: string): Promise<string | null> {
   }
 }
 
+async function fetchBcrLatest(name: string): Promise<string | null> {
+  const cacheKey = `bcr:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://bcr.bazel.build/modules/${encodeURIComponent(name)}/metadata.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      versions?: string[];
+      yanked_versions?: Record<string, string>;
+    };
+    const yanked = data.yanked_versions ?? {};
+    const valid = (data.versions ?? []).filter((v) => !yanked[v]);
+    const latest = valid[valid.length - 1] ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchNixLatest(name: string): Promise<string | null> {
+  const cacheKey = `nix:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const repo = name === "nixpkgs" ? "NixOS/nixpkgs" : name;
+    if (repo.includes("/")) {
+      const res = await fetch(`https://api.github.com/repos/${repo}/commits/HEAD`, {
+        signal: controller.signal,
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "poly-cli" },
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = (await res.json()) as { sha?: string };
+        const latest = data.sha ? data.sha.slice(0, 12) : null;
+        REGISTRY_CACHE.set(cacheKey, latest);
+        return latest;
+      }
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    clearTimeout(timer);
+    return null;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchGuixLatest(name: string): Promise<string | null> {
+  const cacheKey = `guix:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://packages.guix.gnu.org/packages/${encodeURIComponent(name)}.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string };
+    const latest = data.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
 /**
  * Dispatches to registry fetcher based on ecosystem.
  */
@@ -1330,6 +1419,12 @@ export async function fetchLatestVersion(
       return fetchOpenUpmLatest(name);
     case "godot":
       return fetchGodotLatest(name);
+    case "bcr":
+      return fetchBcrLatest(name);
+    case "nix":
+      return fetchNixLatest(name);
+    case "guix":
+      return fetchGuixLatest(name);
     default:
       return null;
   }
@@ -1562,6 +1657,20 @@ function extractDeclaredDependencies(
     case "openupm":
     case "godot": {
       for (const item of extractPhase8Dependencies(manifestPath, content, ecosystem)) {
+        if (item.version === "any" || item.version === "latest") continue;
+        deps.push({
+          name: item.name,
+          version: item.version,
+          ecosystem: item.ecosystem,
+          memberPath,
+        });
+      }
+      break;
+    }
+    case "bcr":
+    case "nix":
+    case "guix": {
+      for (const item of extractPhase9Dependencies(manifestPath, content, ecosystem)) {
         if (item.version === "any" || item.version === "latest") continue;
         deps.push({
           name: item.name,

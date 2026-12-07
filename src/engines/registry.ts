@@ -271,6 +271,9 @@ const loadPhase7Group: EngineGroupLoader = async () =>
 const loadPhase8Group: EngineGroupLoader = async () =>
   Array.from((await import("./phase8.js")).PHASE8_ADAPTERS);
 
+const loadPhase9Group: EngineGroupLoader = async () =>
+  Array.from((await import("./phase9.js")).PHASE9_ADAPTERS);
+
 // Lightweight descriptors registered immediately (0 heavy module imports at CLI startup)
 const LAZY_DESCRIPTORS: Array<{
   meta: Omit<EngineAdapter, "createEngine">;
@@ -1130,6 +1133,60 @@ const LAZY_DESCRIPTORS: Array<{
       sbomPurlType: "godot",
       defaultCli: "godot",
       supportedClis: ["godot"],
+    },
+  },
+  // Phase 9 Reproducible & Declarative Build Systems
+  {
+    groupKey: "phase9",
+    loader: loadPhase9Group,
+    meta: {
+      id: "bcr",
+      ecosystem: "bcr",
+      aliases: ["bazel", "bzlmod"],
+      purlTypes: ["bcr", "bazel"],
+      manifests: ["MODULE.bazel"],
+      lockfiles: ["MODULE.bazel.lock"],
+      sbomPurlType: "bazel",
+      defaultCli: "bazel",
+      supportedClis: ["bazel", "bazelisk"],
+      injectRegistryEnv: (e, env) => {
+        env.BAZEL_REGISTRY = e.url;
+      },
+      injectRegistryFlags: (e, args) => {
+        if (!args.some((a) => a.startsWith("--registry="))) {
+          args.push(`--registry=${e.url}`);
+        }
+      },
+    },
+  },
+  {
+    groupKey: "phase9",
+    loader: loadPhase9Group,
+    meta: {
+      id: "nix",
+      ecosystem: "nix",
+      aliases: ["nixpkgs", "flakes"],
+      purlTypes: ["nix", "nixpkgs"],
+      manifests: ["flake.nix", "shell.nix"],
+      lockfiles: ["flake.lock"],
+      sbomPurlType: "nix",
+      defaultCli: "nix",
+      supportedClis: ["nix"],
+    },
+  },
+  {
+    groupKey: "phase9",
+    loader: loadPhase9Group,
+    meta: {
+      id: "guix",
+      ecosystem: "guix",
+      aliases: ["gnu-guix"],
+      purlTypes: ["guix"],
+      manifests: ["manifest.scm", "channels.scm"],
+      lockfiles: [],
+      sbomPurlType: "guix",
+      defaultCli: "guix",
+      supportedClis: ["guix"],
     },
   },
 ];

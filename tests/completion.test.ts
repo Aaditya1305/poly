@@ -89,6 +89,9 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
       "ansible",
       "openupm",
       "godot",
+      "bcr",
+      "nix",
+      "guix",
     ]);
   });
 
