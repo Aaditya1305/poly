@@ -98,9 +98,11 @@ export async function fetchRegistryMetadata(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    if (ecosystem === "npm" || ecosystem === "expo") {
+    if (ecosystem === "npm" || ecosystem === "expo" || ecosystem === "openupm") {
       const encoded = encodeNpmPackageName(packageName);
-      const base = mirrorBase || "https://registry.npmjs.org";
+      const defaultBase =
+        ecosystem === "openupm" ? "https://package.openupm.com" : "https://registry.npmjs.org";
+      const base = mirrorBase || defaultBase;
 
       const res = await fetch(`${base}/${encoded}`, {
         signal: controller.signal,
@@ -903,6 +905,69 @@ export async function fetchRegistryMetadata(
         name: packageName,
         ecosystem: "dub",
         latestVersion,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "terraform") {
+      const cleanSource = packageName.replace(
+        /^(?:registry\.terraform\.io|registry\.opentofu\.org)\//,
+        "",
+      );
+      const parts = cleanSource.split("/").filter(Boolean);
+      const url =
+        parts.length >= 3
+          ? `https://registry.opentofu.org/v1/modules/${parts[0]}/${parts[1]}/${parts[2]}/versions`
+          : `https://registry.opentofu.org/v1/providers/${parts.length === 2 ? cleanSource : `hashicorp/${cleanSource}`}/versions`;
+      const res = await fetch(url, { signal: controller.signal, headers });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        versions?: Array<{ version?: string }>;
+        modules?: Array<{ versions?: Array<{ version?: string }> }>;
+      };
+      const versions: Record<string, PackageVersionMetadata> = {};
+      let latestVersion: string | undefined;
+      for (const item of data.versions ?? data.modules?.[0]?.versions ?? []) {
+        if (!item.version) continue;
+        latestVersion = item.version;
+        versions[item.version] = { version: item.version, license: "MPL-2.0" };
+      }
+      const meta: RegistryMetadata = {
+        name: cleanSource,
+        ecosystem: "terraform",
+        latestVersion,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "helm") {
+      const url = packageName.includes("/")
+        ? `https://artifacthub.io/api/v1/packages/helm/${packageName}`
+        : `https://artifacthub.io/api/v1/packages/search?kind=0&ts_query_web=${encodeURIComponent(packageName)}&limit=5`;
+      const res = await fetch(url, { signal: controller.signal, headers });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        version?: string;
+        license?: string;
+        packages?: Array<{ name?: string; version?: string; license?: string }>;
+      };
+      const hit = data.packages?.find((p) => p.name === packageName) ?? data.packages?.[0];
+      const ver = data.version ?? hit?.version;
+      const lic = normalizeLicenseString(data.license ?? hit?.license ?? "Apache-2.0");
+      const versions: Record<string, PackageVersionMetadata> = {};
+      if (ver) versions[ver] = { version: ver, license: lic };
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "helm",
+        latestVersion: ver,
         versions,
       };
       REGISTRY_CACHE.set(cacheKey, meta);

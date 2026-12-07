@@ -45,7 +45,13 @@ export type BuiltinEcosystem =
   | "zig"
   | "clojars"
   | "elm"
-  | "pursuit";
+  | "pursuit"
+  | "docker"
+  | "terraform"
+  | "helm"
+  | "ansible"
+  | "openupm"
+  | "godot";
 export type Ecosystem = BuiltinEcosystem | (string & {});
 
 export interface CustomEngineDefinition {

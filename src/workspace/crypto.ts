@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { parseZigZonDependencies } from "../engines/mutators/phase7.js";
+import { findMatchingBraceEnd, parseZigZonDependencies } from "../engines/mutators/phase7.js";
+import { parseOciImageRef, parseTerraformLockHcl } from "../engines/mutators/phase8.js";
 import type { Ecosystem } from "../types.js";
 
 export interface ParsedManifestDep {
@@ -391,6 +392,17 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "elm":
     case "pursuit": {
       for (const item of extractPhase7Dependencies(manifestPath, content, ecosystem)) {
+        deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
+      }
+      break;
+    }
+    case "docker":
+    case "terraform":
+    case "helm":
+    case "ansible":
+    case "openupm":
+    case "godot": {
+      for (const item of extractPhase8Dependencies(manifestPath, content, ecosystem)) {
         deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
       }
       break;
@@ -1192,6 +1204,199 @@ export function extractPhase7Dependencies(
             version: m[2]?.replace(/^[>=<~v\s]+/, "").trim() || "latest",
           });
         }
+      }
+    }
+    return deps;
+  }
+
+  return deps;
+}
+
+/**
+ * Extracts dependency declarations for Phase 8 ecosystems
+ * (docker Dockerfile/compose.yaml, terraform .tf/.terraform.lock.hcl, helm Chart.yaml/Chart.lock,
+ * ansible requirements.yml, openupm Packages/manifest.json, godot project.godot/plugin.cfg).
+ */
+export function extractPhase8Dependencies(
+  manifestPath: string,
+  content: string,
+  ecosystem: Ecosystem,
+): ParsedManifestDep[] {
+  const deps: ParsedManifestDep[] = [];
+  const fileName = path.basename(manifestPath).toLowerCase();
+
+  if (ecosystem === "docker") {
+    if (fileName === "dockerfile" || fileName.startsWith("dockerfile.")) {
+      for (const m of content.matchAll(
+        /^\s*FROM\s+(?:--platform=[^\s]+\s+)?([^\s]+?)(?:\s+AS\s+\S+)?\s*$/gim,
+      )) {
+        if (!m[1] || m[1] === "scratch") continue;
+        const parsed = parseOciImageRef(m[1]);
+        const name =
+          parsed.registry === "registry-1.docker.io"
+            ? parsed.repository
+            : `${parsed.registry}/${parsed.repository}`;
+        deps.push({
+          ecosystem: "docker",
+          name,
+          version: parsed.digest ?? parsed.tag,
+        });
+      }
+      return deps;
+    }
+
+    for (const m of content.matchAll(/^\s*image:\s*["']?([^"'\s#]+)["']?/gm)) {
+      if (!m[1]) continue;
+      const parsed = parseOciImageRef(m[1]);
+      const name =
+        parsed.registry === "registry-1.docker.io"
+          ? parsed.repository
+          : `${parsed.registry}/${parsed.repository}`;
+      deps.push({
+        ecosystem: "docker",
+        name,
+        version: parsed.digest ?? parsed.tag,
+      });
+    }
+    return deps;
+  }
+
+  if (ecosystem === "terraform") {
+    if (fileName === ".terraform.lock.hcl") {
+      for (const lock of parseTerraformLockHcl(content)) {
+        deps.push({ ecosystem: "terraform", name: lock.source, version: lock.version });
+      }
+      return deps;
+    }
+
+    const reqIdx = content.search(/required_providers\s*\{/);
+    if (reqIdx !== -1) {
+      const openIdx = content.indexOf("{", reqIdx);
+      const closeIdx = findMatchingBraceEnd(content, openIdx);
+      if (closeIdx !== -1) {
+        const reqBody = content.slice(openIdx + 1, closeIdx);
+        for (const m of reqBody.matchAll(/([A-Za-z0-9_-]+)\s*=\s*\{([^}]*)\}/g)) {
+          const body = m[2] ?? "";
+          const source = body.match(/source\s*=\s*"([^"]+)"/)?.[1] ?? `hashicorp/${m[1]}`;
+          const rawVer = body.match(/version\s*=\s*"([^"]+)"/)?.[1];
+          const cleanVer = rawVer?.replace(/^[~>=<\s]+/, "").trim() || "latest";
+          deps.push({ ecosystem: "terraform", name: source, version: cleanVer });
+        }
+      }
+    }
+
+    for (const m of content.matchAll(/module\s+"[^"]+"\s*\{([^}]*)\}/g)) {
+      const body = m[1] ?? "";
+      const source = body.match(/source\s*=\s*"([^"]+)"/)?.[1];
+      if (!source || source.startsWith("./") || source.startsWith("../")) continue;
+      const rawVer = body.match(/version\s*=\s*"([^"]+)"/)?.[1];
+      const cleanVer = rawVer?.replace(/^[~>=<\s]+/, "").trim() || "latest";
+      deps.push({ ecosystem: "terraform", name: source, version: cleanVer });
+    }
+    return deps;
+  }
+
+  if (ecosystem === "helm") {
+    let inDeps = false;
+    let currentName: string | undefined;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      if (/^dependencies\s*:/i.test(rawLine)) {
+        inDeps = true;
+        currentName = undefined;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) {
+        inDeps = false;
+        currentName = undefined;
+        continue;
+      }
+      if (inDeps) {
+        const nameMatch = trimmed.match(/^-\s*name\s*:\s*["']?([^"'\s]+)["']?/);
+        if (nameMatch?.[1]) {
+          currentName = nameMatch[1];
+          deps.push({ ecosystem: "helm", name: currentName, version: "latest" });
+          continue;
+        }
+        const verMatch = trimmed.match(/^version\s*:\s*["']?([^"'\s]+)["']?/);
+        if (verMatch?.[1] && currentName) {
+          const last = deps[deps.length - 1];
+          if (last && last.name === currentName) last.version = verMatch[1];
+        }
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "ansible") {
+    let inSection = false;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      if (/^(?:collections|roles)\s*:/i.test(rawLine)) {
+        inSection = true;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) {
+        inSection = false;
+        continue;
+      }
+      if (inSection) {
+        const objName = trimmed.match(/^-\s*name\s*:\s*["']?([^"'\s]+)["']?/);
+        if (objName?.[1]) {
+          deps.push({ ecosystem: "ansible", name: objName[1], version: "latest" });
+          continue;
+        }
+        const strItem = trimmed.match(/^-\s*["']?([A-Za-z0-9_.-]+)["']?$/);
+        if (strItem?.[1]) {
+          deps.push({ ecosystem: "ansible", name: strItem[1], version: "latest" });
+          continue;
+        }
+        const verMatch = trimmed.match(/^version\s*:\s*["']?([^"']+)["']?/);
+        if (verMatch?.[1] && deps.length > 0) {
+          deps[deps.length - 1].version = verMatch[1].replace(/^[>=<~,\s]+/, "").trim() || "latest";
+        }
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "openupm") {
+    try {
+      const json = JSON.parse(content) as { dependencies?: Record<string, string> };
+      for (const [name, ver] of Object.entries(json.dependencies ?? {})) {
+        if (typeof ver === "string" && !ver.startsWith("file:")) {
+          deps.push({ ecosystem: "openupm", name, version: ver });
+        }
+      }
+    } catch {
+      // Ignore malformed Unity manifest.json
+    }
+    return deps;
+  }
+
+  if (ecosystem === "godot") {
+    if (fileName === "plugin.cfg") {
+      const name = content.match(/^name\s*=\s*["']([^"']+)["']/m)?.[1];
+      const version = content.match(/^version\s*=\s*["']([^"']+)["']/m)?.[1];
+      if (name) deps.push({ ecosystem: "godot", name, version: version || "latest" });
+      return deps;
+    }
+
+    const enabledMatch = content.match(/^enabled=PackedStringArray\(([^)]*)\)/m);
+    if (enabledMatch?.[1]) {
+      const baseDir = path.dirname(manifestPath);
+      for (const m of enabledMatch[1].matchAll(/res:\/\/addons\/([^/"']+)\/plugin\.cfg/g)) {
+        const addonName = m[1];
+        if (!addonName) continue;
+        let addonVer = "latest";
+        const cfgPath = path.join(baseDir, "addons", addonName, "plugin.cfg");
+        if (fs.existsSync(cfgPath)) {
+          const cfgText = fs.readFileSync(cfgPath, "utf-8");
+          addonVer = cfgText.match(/^version\s*=\s*["']([^"']+)["']/m)?.[1] || "latest";
+        }
+        deps.push({ ecosystem: "godot", name: addonName, version: addonVer });
       }
     }
     return deps;

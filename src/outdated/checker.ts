@@ -7,6 +7,7 @@ import {
   extractLongTailDependencies,
   extractPhase6Dependencies,
   extractPhase7Dependencies,
+  extractPhase8Dependencies,
   extractTier2ManifestDependencies,
 } from "../workspace/crypto.js";
 import { compareSemver } from "./semver.js";
@@ -1036,6 +1037,211 @@ async function fetchPursuitLatest(name: string): Promise<string | null> {
   }
 }
 
+async function fetchDockerLatest(name: string): Promise<string | null> {
+  const cacheKey = `docker:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  const isCustomReg = name.includes(".") && name.includes("/");
+  const cleanRepo = isCustomReg
+    ? name.slice(name.indexOf("/") + 1)
+    : name.includes("/")
+      ? name
+      : `library/${name}`;
+  const registry = isCustomReg ? name.slice(0, name.indexOf("/")) : "registry-1.docker.io";
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const url =
+      registry === "registry-1.docker.io"
+        ? `https://hub.docker.com/v2/repositories/${cleanRepo}/tags?page_size=25`
+        : `https://${registry}/v2/${cleanRepo}/tags/list`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      results?: Array<{ name?: string }>;
+      tags?: string[];
+    };
+    const rawTags = data.results ? data.results.map((r) => r.name ?? "") : (data.tags ?? []);
+    const semverTags = rawTags
+      .filter((t) => /^v?\d+\.\d+(?:\.\d+)?$/.test(t))
+      .map((t) => t.replace(/^v/, ""));
+    const latest =
+      semverTags.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchTerraformLatest(name: string): Promise<string | null> {
+  const cleanSource = name.replace(/^(?:registry\.terraform\.io|registry\.opentofu\.org)\//, "");
+  const cacheKey = `terraform:${cleanSource}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  const parts = cleanSource.split("/").filter(Boolean);
+  const pathUrl =
+    parts.length >= 3
+      ? `https://registry.opentofu.org/v1/modules/${parts[0]}/${parts[1]}/${parts[2]}/versions`
+      : `https://registry.opentofu.org/v1/providers/${parts.length === 2 ? cleanSource : `hashicorp/${cleanSource}`}/versions`;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(pathUrl, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      versions?: Array<{ version?: string }>;
+      modules?: Array<{ versions?: Array<{ version?: string }> }>;
+    };
+    const list = (data.versions ?? data.modules?.[0]?.versions ?? [])
+      .map((v) => v.version)
+      .filter((v): v is string => Boolean(v) && !String(v).includes("-"));
+    const latest =
+      list.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchHelmLatest(name: string): Promise<string | null> {
+  const cacheKey = `helm:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const url = name.includes("/")
+      ? `https://artifacthub.io/api/v1/packages/helm/${name}`
+      : `https://artifacthub.io/api/v1/packages/search?kind=0&ts_query_web=${encodeURIComponent(name)}&limit=5`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      version?: string;
+      packages?: Array<{ name?: string; version?: string }>;
+    };
+    const exact = data.packages?.find((p) => p.name === name) ?? data.packages?.[0];
+    const latest = data.version ?? exact?.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchAnsibleLatest(name: string): Promise<string | null> {
+  const cacheKey = `ansible:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  const [ns, col] = name.split(".", 2);
+  if (!ns || !col) return null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index/${encodeURIComponent(ns)}/${encodeURIComponent(col)}/`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { highest_version?: { version?: string } };
+    const latest = data.highest_version?.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchOpenUpmLatest(name: string): Promise<string | null> {
+  const cacheKey = `openupm:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://package.openupm.com/${encodeURIComponent(name)}`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { "dist-tags"?: { latest?: string } };
+    const latest = data["dist-tags"]?.latest ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchGodotLatest(name: string): Promise<string | null> {
+  const cacheKey = `godot:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://godotengine.org/asset-library/api/asset?filter=${encodeURIComponent(name)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      result?: Array<{ title?: string; version_string?: string }>;
+    };
+    const match =
+      data.result?.find((r) => r.title?.toLowerCase().includes(name.toLowerCase())) ??
+      data.result?.[0];
+    const latest = match?.version_string ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
 /**
  * Dispatches to registry fetcher based on ecosystem.
  */
@@ -1112,6 +1318,18 @@ export async function fetchLatestVersion(
       return fetchElmLatest(name);
     case "pursuit":
       return fetchPursuitLatest(name);
+    case "docker":
+      return fetchDockerLatest(name);
+    case "terraform":
+      return fetchTerraformLatest(name);
+    case "helm":
+      return fetchHelmLatest(name);
+    case "ansible":
+      return fetchAnsibleLatest(name);
+    case "openupm":
+      return fetchOpenUpmLatest(name);
+    case "godot":
+      return fetchGodotLatest(name);
     default:
       return null;
   }
@@ -1327,6 +1545,23 @@ function extractDeclaredDependencies(
     case "elm":
     case "pursuit": {
       for (const item of extractPhase7Dependencies(manifestPath, content, ecosystem)) {
+        if (item.version === "any" || item.version === "latest") continue;
+        deps.push({
+          name: item.name,
+          version: item.version,
+          ecosystem: item.ecosystem,
+          memberPath,
+        });
+      }
+      break;
+    }
+    case "docker":
+    case "terraform":
+    case "helm":
+    case "ansible":
+    case "openupm":
+    case "godot": {
+      for (const item of extractPhase8Dependencies(manifestPath, content, ecosystem)) {
         if (item.version === "any" || item.version === "latest") continue;
         deps.push({
           name: item.name,

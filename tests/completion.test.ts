@@ -83,6 +83,12 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
       "clojars",
       "elm",
       "pursuit",
+      "docker",
+      "terraform",
+      "helm",
+      "ansible",
+      "openupm",
+      "godot",
     ]);
   });
 

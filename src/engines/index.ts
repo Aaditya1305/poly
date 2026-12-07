@@ -4,6 +4,7 @@ import { CPP_JULIA_ADAPTERS } from "./cpp-julia.js";
 import { LONGTAIL_ADAPTERS } from "./longtail.js";
 import { PHASE6_ADAPTERS } from "./phase6.js";
 import { PHASE7_ADAPTERS } from "./phase7.js";
+import { PHASE8_ADAPTERS } from "./phase8.js";
 import { engineRegistry } from "./registry.js";
 import { TIER2_MANIFEST_ADAPTERS } from "./tier2-manifest.js";
 
@@ -16,6 +17,7 @@ for (const adapter of [
   ...LONGTAIL_ADAPTERS,
   ...PHASE6_ADAPTERS,
   ...PHASE7_ADAPTERS,
+  ...PHASE8_ADAPTERS,
 ]) {
   engineRegistry.register(adapter);
 }
@@ -125,6 +127,29 @@ export {
   type ZigZonDependency,
   type ZigZonMetadata,
 } from "./mutators/phase7.js";
+export {
+  PHASE8_ADAPTERS,
+  ansibleAdapter,
+  dockerAdapter,
+  godotAdapter,
+  helmAdapter,
+  openupmAdapter,
+  terraformAdapter,
+} from "./phase8.js";
+export {
+  fetchOciManifestDigest,
+  mutateAnsibleRequirementsYaml,
+  mutateChartYaml,
+  mutateComposeYaml,
+  mutateDockerfile,
+  mutateGodotManifest,
+  mutateTerraformHcl,
+  mutateUnityManifestJson,
+  parseOciImageRef,
+  parseTerraformLockHcl,
+  type OciImageRef,
+  type TerraformProviderLock,
+} from "./mutators/phase8.js";
 export { NodeEngine, type NodeCli } from "./node.js";
 export { PythonEngine, type PythonCli } from "./python.js";
 export {

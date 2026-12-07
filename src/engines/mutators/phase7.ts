@@ -46,7 +46,7 @@ export function formatZigDependencyUrl(pkg: PackageSpec): string {
     : `git+https://zigistry.dev/${repo}${ver ? `#${ver}` : ""}`;
 }
 
-function findMatchingBraceEnd(text: string, openBraceIdx: number): number {
+export function findMatchingBraceEnd(text: string, openBraceIdx: number): number {
   let depth = 0;
   let inString = false;
   let escaped = false;

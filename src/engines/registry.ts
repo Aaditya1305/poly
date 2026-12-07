@@ -268,6 +268,9 @@ const loadPhase6Group: EngineGroupLoader = async () =>
 const loadPhase7Group: EngineGroupLoader = async () =>
   Array.from((await import("./phase7.js")).PHASE7_ADAPTERS);
 
+const loadPhase8Group: EngineGroupLoader = async () =>
+  Array.from((await import("./phase8.js")).PHASE8_ADAPTERS);
+
 // Lightweight descriptors registered immediately (0 heavy module imports at CLI startup)
 const LAZY_DESCRIPTORS: Array<{
   meta: Omit<EngineAdapter, "createEngine">;
@@ -1035,6 +1038,98 @@ const LAZY_DESCRIPTORS: Array<{
       sbomPurlType: "pursuit",
       defaultCli: "spago",
       supportedClis: ["spago"],
+    },
+  },
+  // Phase 8 Containers, Cloud / IaC / DevOps & Game Engines
+  {
+    groupKey: "phase8",
+    loader: loadPhase8Group,
+    meta: {
+      id: "docker",
+      ecosystem: "docker",
+      aliases: ["oci", "container", "podman"],
+      purlTypes: ["docker", "oci"],
+      manifests: ["Dockerfile", "compose.yaml", "compose.yml", "docker-compose.yml"],
+      lockfiles: [],
+      sbomPurlType: "oci",
+      defaultCli: "docker",
+      supportedClis: ["docker", "podman"],
+    },
+  },
+  {
+    groupKey: "phase8",
+    loader: loadPhase8Group,
+    meta: {
+      id: "terraform",
+      ecosystem: "terraform",
+      aliases: ["tf", "opentofu", "tofu"],
+      purlTypes: ["terraform", "opentofu"],
+      manifests: ["main.tf", "*.tf"],
+      lockfiles: [".terraform.lock.hcl"],
+      sbomPurlType: "terraform",
+      defaultCli: "terraform",
+      supportedClis: ["terraform", "tofu"],
+    },
+  },
+  {
+    groupKey: "phase8",
+    loader: loadPhase8Group,
+    meta: {
+      id: "helm",
+      ecosystem: "helm",
+      aliases: ["artifacthub", "chart"],
+      purlTypes: ["helm"],
+      manifests: ["Chart.yaml"],
+      lockfiles: ["Chart.lock"],
+      sbomPurlType: "helm",
+      defaultCli: "helm",
+      supportedClis: ["helm"],
+    },
+  },
+  {
+    groupKey: "phase8",
+    loader: loadPhase8Group,
+    meta: {
+      id: "ansible",
+      ecosystem: "ansible",
+      aliases: ["galaxy", "ansible-galaxy"],
+      purlTypes: ["ansible"],
+      manifests: ["requirements.yml", "galaxy.yml"],
+      lockfiles: [],
+      sbomPurlType: "ansible",
+      defaultCli: "ansible-galaxy",
+      supportedClis: ["ansible-galaxy"],
+    },
+  },
+  {
+    groupKey: "phase8",
+    loader: loadPhase8Group,
+    meta: {
+      id: "openupm",
+      ecosystem: "openupm",
+      aliases: ["unity", "upm"],
+      purlTypes: ["openupm", "upm"],
+      manifests: ["Packages/manifest.json"],
+      lockfiles: ["Packages/packages-lock.json"],
+      osvEcosystem: "npm",
+      sbomPurlType: "openupm",
+      defaultCli: "openupm",
+      supportedClis: ["openupm", "npx"],
+    },
+  },
+  {
+    groupKey: "phase8",
+    loader: loadPhase8Group,
+    meta: {
+      id: "godot",
+      ecosystem: "godot",
+      aliases: ["gdscript", "godot-assetlib"],
+      purlTypes: ["godot"],
+      manifests: ["project.godot", "plugin.cfg"],
+      lockfiles: [],
+      sbomPurlType: "godot",
+      defaultCli: "godot",
+      supportedClis: ["godot"],
     },
   },
 ];
