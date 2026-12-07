@@ -4,7 +4,7 @@ export const POLY_MCP_TOOLS: McpTool[] = [
   {
     name: "poly_detect_workspace",
     description:
-      "Inspect the repository workspace to discover all polyglot projects, ecosystems (npm, pypi, cargo, go), manifest files, lockfiles, and active CLI package managers.",
+      "Inspect the repository workspace to discover all polyglot projects across 60 built-in ecosystems (languages, JVM, systems/Zig/Nim, containers/OCI, Terraform/Helm/Ansible, Nix/Bazel/Guix, editors/MCP, game engines, and OS package managers), manifest files, lockfiles, and active CLIs.",
     inputSchema: {
       type: "object",
       properties: {
@@ -37,7 +37,7 @@ export const POLY_MCP_TOOLS: McpTool[] = [
   {
     name: "poly_add_dependency",
     description:
-      "Add a dependency across any ecosystem (Node.js, Python, Rust, Go) using the optimal native package manager without needing to know specific CLI syntax.",
+      "Add a dependency across any of 60 built-in ecosystems (Node.js, Python, Rust, Go, JVM/Google Maven/JitPack, Zig, Clojars, Docker/OCI, Terraform, Helm, Nix, Bazel, Homebrew, APT, VS Code, MCP, etc.) using the optimal native package manager without needing to know specific CLI syntax.",
     inputSchema: {
       type: "object",
       properties: {
@@ -176,7 +176,7 @@ export const POLY_MCP_TOOLS: McpTool[] = [
   {
     name: "poly_doctor",
     description:
-      "Run complete diagnostic inspection of toolchains (Node, Python, Rust, Go), build compilers, registries, and workspace integrity.",
+      "Run complete diagnostic inspection of toolchains across 60 supported ecosystems, build compilers, registries, and workspace integrity.",
     inputSchema: {
       type: "object",
       properties: {

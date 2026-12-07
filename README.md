@@ -1,7 +1,7 @@
 # poly ⚡
 
-> **The Universal Polyglot CLI Package & Dependency Orchestrator**  
-> One consistent syntax to add, remove, and synchronize dependencies across **Node.js, Python, Rust, and Go**.
+> **The Universal Polyglot CLI Package & Dependency Orchestrator (`v0.7.0`)**  
+> One consistent syntax to add, remove, audit, and synchronize dependencies across **60 built-in ecosystems** — Languages, Containers, IaC, Reproducible Builds, Editors, MCP Registries, Game Engines & OS Package Managers.
 
 [![CI](https://github.com/RitualDev-Lab/poly/actions/workflows/ci.yml/badge.svg)](https://github.com/RitualDev-Lab/poly/actions)
 [![npm version](https://img.shields.io/npm/v/@ritualdev-lab/poly.svg?color=blue)](https://www.npmjs.com/package/@ritualdev-lab/poly)
@@ -27,21 +27,24 @@ Modern engineering teams rarely build in a single programming language. A typica
 
 Switching cognitive context between `pnpm add`, `uv add`, `cargo add`, and `go get` creates friction and trips up autonomous AI coding agents (Claude Code, Cursor, Windsurf).
 
-`poly` acts as a zero-latency orchestrator that translates universal package requests into the fastest native package manager on your system.
+`poly` acts as a zero-latency, zero-dependency orchestrator (with lazy-loaded adapter groups) that translates universal PURL requests across **60 ecosystems** into native CLI execution and AST/manifest mutations.
 
-```
-                         ┌─────────────────────────────┐
-                         │      poly CLI Runner        │
-                         │   (Zero-Runtime Overhead)   │
-                         └──────────────┬──────────────┘
-                                        │
-             ┌──────────────────────────┼──────────────────────────┐
-             ▼                          ▼                          ▼
-  ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
-  │   Node.js (npm)      │   │     Python (PyPI)    │   │      Rust (Cargo)    │
-  │  pnpm · bun · npm    │   │      uv · pip        │   │         cargo        │
-  └──────────────────────┘   └──────────────────────┘   └──────────────────────┘
-```
+---
+
+## Supported Ecosystems (60 Built-in + Custom `poly.toml` Plugins)
+
+| Category | Built-in Ecosystems (`poly which <eco>`) | Key Manifests, Registries & Capabilities |
+| :--- | :--- | :--- |
+| **JS / TS & Mobile** | `npm`, `jsr`, `expo`, `swift`, `cocoapods`, `carthage` | `package.json`, `deno.json`, `app.json` / `app.config.*` (Expo SDK <-> RN checks), `Package.swift`, `Podfile`, `Cartfile` |
+| **Python & Data** | `pypi`, `conda`, `cran`, `bioconductor`, `julia` | `uv`/`pip`, `mamba`/`conda`, `DESCRIPTION`, `renv.lock`, `BiocManager`, `Project.toml` |
+| **Systems & Compiled** | `cargo`, `go`, `nuget`, `conan`, `vcpkg`, `meson`, `zig`, `nimble`, `opam`, `dub`, `fpm` | `Cargo.toml`, `go.mod`, `*.csproj`, `build.zig.zon` (ZON AST + `.fingerprint`), `*.nimble`, `*.opam`, `dub.json`/`dub.sdl`, `fpm.toml` |
+| **JVM & BEAM** | `maven`, `gradle`, `sbt`, `clojars`, `hex`, `rebar3` | `pom.xml`, `build.gradle(.kts)`, `libs.versions.toml` + **Google Android Maven** & **JitPack**, `deps.edn`/`project.clj`, `mix.exs` |
+| **Scripting & Functional** | `composer`, `gem`, `pub`, `cpan`, `luarocks`, `hackage`, `stackage`, `shards`, `haxelib`, `elm`, `pursuit` | `composer.json`, `Gemfile`, `pubspec.yaml`, `*.cabal`, `stack.yaml` (LTS/Nightly), `shard.yml`, `haxelib.json`, `elm.json`, `spago.yaml` |
+| **Editors & AI / MCP** | `vscode`, `openvsx`, `mcp` | `.vscode/extensions.json`, VS Code Marketplace Gallery, Open VSX, `server.json`, `.mcp.json`, Official MCP Registry |
+| **Containers & Cloud IaC** | `docker` (`oci`), `terraform` (`tofu`), `helm`, `ansible` | `Dockerfile` / `compose.yaml` (OCI v2 digest API), `*.tf` HCL / `.terraform.lock.hcl` (OpenTofu/Terraform), `Chart.yaml` / Artifact Hub, `requirements.yml` |
+| **Game Engines** | `openupm`, `godot` | Unity `Packages/manifest.json` (`package.openupm.com`), `project.godot` + `addons/*/plugin.cfg` (Godot Asset Library) |
+| **Reproducible Builds** | `bcr`, `nix`, `guix` | `MODULE.bazel` Starlark (`bcr.bazel.build`), `flake.nix` + `flake.lock` graph parser, `manifest.scm` / `channels.scm` |
+| **OS Package Managers** | `homebrew`, `macports`, `scoop`, `winget`, `chocolatey`, `apt`, `dnf`, `pacman`, `apk` | `Brewfile`, `Portfile`, `scoopfile.json`, `packages.winget`, `packages.config`, `Aptfile` (OSV Debian), `rpms.in.yaml` (OSV Red Hat), `PKGBUILD` / AUR RPC v5, `APKBUILD` (OSV Alpine) |
 
 ---
 
@@ -158,11 +161,17 @@ Use the official [setup-poly](https://github.com/RitualDev-Lab/setup-poly) actio
 ### Adding Dependencies
 
 ```bash
-# Explicit ecosystem shorthand
+# Explicit ecosystem shorthand (works across all 60 ecosystems)
 poly add npm:zod
 poly add pypi:fastapi
 poly add cargo:tokio --features full
 poly add go:github.com/gin-gonic/gin
+poly add zig:mitchellh/libxev@0.2.0
+poly add gradle:androidx.core:core-ktx@1.13.1
+poly add docker:nginx@1.27.3
+poly add terraform:hashicorp/aws@5.75.0
+poly add bcr:rules_go@0.50.1
+poly add homebrew:ripgrep
 
 # Adding development dependencies
 poly add npm:vitest -D
@@ -199,7 +208,7 @@ poly update
 
 ### Cross-Ecosystem Outdated & Upgrade Intelligence
 
-Scan package registries concurrently across **Node.js (npm), Python (PyPI), Rust (crates.io), and Go proxy** in under 300ms, printing a unified, color-coded semver table (`MAJOR`, `MINOR`, `PATCH`):
+Scan package registries concurrently across **all 60 supported ecosystems** (including npm, PyPI, crates.io, Go proxy, Google Maven, JitPack, Clojars, Zigistry, Docker Hub/OCI, OpenTofu Registry, Artifact Hub, BCR, Homebrew, WinGet, APT, AUR, and more), printing a unified, color-coded semver table (`MAJOR`, `MINOR`, `PATCH`):
 
 ```bash
 # Scan outdated dependencies across all workspace members
@@ -431,6 +440,10 @@ poly mcp
 # Output raw MCP client configuration JSON snippet
 poly mcp --config
 ```
+
+# AI Machine-Readable Discovery Endpoints
+- `llms.txt` & `llms-full.txt` published in repo root and at [https://poly.ritualdev.in/llms-full.txt](https://poly.ritualdev.in/llms-full.txt)
+- Model Context Protocol (`poly-mcp` v0.7.0) exposes 14 structured tools (`poly_detect_workspace`, `poly_add_dependency`, `poly_audit_security`, etc.)
 
 ### 🛡️ Live Supply-Chain & License Firewall
 

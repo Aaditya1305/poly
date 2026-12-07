@@ -1,5 +1,5 @@
 {% set name = "poly-build" %}
-{% set version = "0.6.2" %}
+{% set version = "0.7.0" %}
 
 package:
   name: {{ name|lower }}
@@ -30,7 +30,7 @@ test:
 
 about:
   home: https://poly.ritualdev.in
-  summary: The Universal Polyglot Monorepo Build System & Task Runner for Node.js, Python, Rust, and Go
+  summary: The Universal Polyglot CLI Package & Dependency Orchestrator across 60 Ecosystems
   license: MIT
   license_file: LICENSE
   dev_url: https://github.com/RitualDev-Lab/poly

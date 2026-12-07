@@ -182,21 +182,24 @@ export function installMcpConfig(
  * Generates comprehensive CLAUDE.md guidelines for Anthropic Claude Code & Claude Desktop.
  */
 export function generateClaudeMd(): string {
-  return `# CLAUDE.md — Polyglot Repository Guidelines (poly)
+  return `# CLAUDE.md — Polyglot Repository Guidelines (poly v0.7.0)
 
-This repository is managed by **Poly** (\`poly\`), the universal polyglot package manager and orchestrator for Node.js, Python, Rust, and Go.
+This repository is managed by **Poly** (\`poly\`), the universal polyglot package manager and orchestrator supporting **60 built-in ecosystems** across Languages, Containers, IaC, Reproducible Builds, Editors, MCP Registries, Game Engines, and OS Package Managers.
 
 ## Critical Rules for Autonomous Coding Agents:
 1. **Never guess or invoke native package managers directly**:
-   - ❌ Do NOT run \`npm install\`, \`pnpm add\`, \`yarn add\`, \`pip install\`, \`uv add\`, or \`cargo add\` in subdirectories.
+   - ❌ Do NOT run \`npm install\`, \`pnpm add\`, \`yarn add\`, \`pip install\`, \`uv add\`, \`cargo add\`, or raw container/IaC package writes in subdirectories.
    - ✔ ALWAYS use \`poly add --agent\`, \`poly remove\`, and \`poly sync\`.
 
 2. **Package Management Commands (Token-Saving & Sandboxed)**:
    - **Add Dependency**: \`poly add <ecosystem>:<package>\` (use \`--agent\` for token savings & sandboxing)
-     - Node.js: \`poly add --agent npm:zod\`
-     - Python: \`poly add --agent pypi:fastapi\`
-     - Rust: \`poly add --agent cargo:tokio\`
-     - Go: \`poly add --agent go:github.com/gin-gonic/gin\`
+     - Node.js / JSR / Expo: \`poly add --agent npm:zod\`, \`poly add --agent expo:expo-camera\`
+     - Python / R / Bioconductor: \`poly add --agent pypi:fastapi\`, \`poly add --agent bioc:DESeq2\`
+     - Rust / Go / Zig / Nim / OCaml / D / Fortran: \`poly add --agent cargo:tokio\`, \`poly add --agent go:github.com/gin-gonic/gin\`, \`poly add --agent zig:mitchellh/libxev@0.2.0\`
+     - JVM / Android / Clojure: \`poly add --agent gradle:androidx.core:core-ktx@1.13.1\`, \`poly add --agent clojars:metosin/reitit@0.7.2\`
+     - Containers & Cloud / IaC: \`poly add --agent docker:nginx@1.27.3\`, \`poly add --agent terraform:hashicorp/aws@5.75.0\`, \`poly add --agent helm:bitnami/redis@20.2.1\`
+     - Reproducible Builds & Systems: \`poly add --agent bcr:rules_go@0.50.1\`, \`poly add --agent nix:NixOS/nixpkgs\`, \`poly add --agent homebrew:ripgrep\`
+     - Editors, MCP & Game Engines: \`poly add --agent vscode:biomejs.biome\`, \`poly add --agent mcp:@ritualdev-lab/agentshield\`, \`poly add --agent openupm:com.cysharp.unitask@2.5.10\`
    - **Supply-Chain Sandboxing**: \`poly add --agent\` automatically neutralizes malicious postinstall lifecycle scripts (\`--ignore-scripts\`).
    - **Dev Dependency**: Add \`-D\` or \`--dev\` (e.g. \`poly add --agent npm:vitest -D\`)
    - **Remove Dependency**: \`poly remove <package>\`
@@ -211,8 +214,8 @@ This repository is managed by **Poly** (\`poly\`), the universal polyglot packag
    - When inspecting workspace state, always use structured \`--json\` flags to save ~80% context tokens:
      - \`poly detect --json\`: Inspect detected project ecosystems and manifests.
      - \`poly list --json\`: List all workspace members and direct dependencies.
-     - \`poly audit --json\`: Concise OSV security vulnerability report.
-     - \`poly outdated --json\`: High-speed concurrent registry outdated scan.
+     - \`poly audit --json\`: Concise OSV security vulnerability report (including Debian/Alpine/RPM/Arch/Bioconductor).
+     - \`poly outdated --json\`: High-speed concurrent registry outdated scan across 60 ecosystems.
 
 5. **Security & Drift Verification**:
    - Scan vulnerabilities: \`poly audit --fail-on high\`
@@ -225,12 +228,12 @@ This repository is managed by **Poly** (\`poly\`), the universal polyglot packag
  * Generates root .cursorrules for standard Cursor IDE agents.
  */
 export function generateCursorRulesRoot(): string {
-  return `# Universal Polyglot Package Management Rules (poly)
+  return `# Universal Polyglot Package Management Rules (poly v0.7.0 — 60 Ecosystems)
 
 When working in this repository, always use \`poly\` instead of guessing subfolder package managers:
 
 1. Package Management (Token-Saving & Sandboxed):
-   - Add packages: \`poly add --agent npm:<pkg>\`, \`poly add --agent pypi:<pkg>\`, \`poly add --agent cargo:<pkg>\`, \`poly add --agent go:<pkg>\`
+   - Add packages: \`poly add --agent npm:<pkg>\`, \`poly add --agent pypi:<pkg>\`, \`poly add --agent cargo:<pkg>\`, \`poly add --agent go:<pkg>\`, \`poly add --agent zig:<pkg>\`, \`poly add --agent terraform:<provider>\`, \`poly add --agent docker:<image>\`, \`poly add --agent bcr:<module>\`, \`poly add --agent homebrew:<pkg>\`
    - Alternatively: \`poly agent add <purl>\` (neutralizes untrusted lifecycle scripts with --ignore-scripts)
    - Dev dependencies: \`poly add --agent <pkg> -D\`
    - Remove packages: \`poly remove <pkg>\`
@@ -258,21 +261,21 @@ When working in this repository, always use \`poly\` instead of guessing subfold
  */
 export function generateCursorRule(): string {
   return `---
-description: Universal Polyglot Package Management Rules (poly)
-globs: ["**/package.json", "**/pyproject.toml", "**/Cargo.toml", "**/go.mod", "**/poly.toml"]
+description: Universal Polyglot Package Management Rules (poly v0.7.0 — 60 Ecosystems)
+globs: ["**/package.json", "**/pyproject.toml", "**/Cargo.toml", "**/go.mod", "**/build.zig.zon", "**/MODULE.bazel", "**/flake.nix", "**/Dockerfile", "**/Chart.yaml", "**/*.tf", "**/Brewfile", "**/.mcp.json", "**/poly.toml"]
 ---
 
 # Polyglot Package Management Guidelines
 
-When adding, removing, or synchronizing dependencies across this repository, ALWAYS use the \`poly\` universal CLI orchestrator.
+When adding, removing, or synchronizing dependencies across any of the 60 supported ecosystems in this repository, ALWAYS use the \`poly\` universal CLI orchestrator.
 
 ## Rules:
-1. **Never guess or invoke native package managers directly** (\`pip\`, \`npm\`, \`cargo\`, \`yarn\`, \`pnpm\`) when adding or removing packages.
+1. **Never guess or invoke native package managers directly** (\`pip\`, \`npm\`, \`cargo\`, \`yarn\`, \`pnpm\`, \`zig\`, \`terraform\`, \`helm\`) when adding or removing packages.
 2. **Adding Dependencies**:
-   - Node.js: \`poly add npm:<package>\` (e.g. \`poly add npm:zod\`)
-   - Python: \`poly add pypi:<package>\` (e.g. \`poly add pypi:fastapi\`)
-   - Rust: \`poly add cargo:<crate>\` (e.g. \`poly add cargo:tokio\`)
-   - Go: \`poly add go:<module>\` (e.g. \`poly add go:github.com/gin-gonic/gin\`)
+   - Node.js / Expo: \`poly add npm:<package>\` (e.g. \`poly add npm:zod\`)
+   - Python / Bioconductor: \`poly add pypi:<package>\` (e.g. \`poly add pypi:fastapi\`)
+   - Rust / Go / Zig: \`poly add cargo:<crate>\`, \`poly add go:<module>\`, \`poly add zig:<owner/repo>@<ver>\`
+   - Cloud / IaC / Containers / Nix / Bazel: \`poly add docker:<image>@<tag>\`, \`poly add terraform:<provider>@<ver>\`, \`poly add helm:<chart>\`, \`poly add bcr:<module>\`, \`poly add nix:<input>\`
    - Dev Dependencies: pass \`-D\` or \`--dev\` (e.g. \`poly add npm:vitest -D\`)
 3. **Removing Dependencies**:
    - \`poly remove <package>\`

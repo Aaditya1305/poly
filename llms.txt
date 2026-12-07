@@ -1,19 +1,33 @@
 # Poly
-> The Universal Polyglot CLI & Model Context Protocol (MCP) Dependency Orchestrator
+> The Universal Polyglot CLI & Model Context Protocol (MCP) Dependency Orchestrator — 60 Ecosystems
 
 Canonical Website: https://poly.ritualdev.in/
 Repository: https://github.com/RitualDev-Lab/poly
-npm Package: @ritualdev-lab/poly (v0.6.2)
-PyPI Package: poly-build
+npm Package: @ritualdev-lab/poly (v0.7.0)
+PyPI Package: poly-build (v0.7.0)
 License: MIT
+
+## Supported Scope (60 Built-in Ecosystems + Custom `poly.toml` Plugins)
+- **JS/TS & Mobile**: `npm` (`pnpm`/`bun`/`yarn`/`npm`), `jsr`, `expo`, `cocoapods`, `carthage`, `swift`
+- **Python & Data Science**: `pypi` (`uv`/`pip`), `conda` (`mamba`/`conda`), `cran`, `bioconductor`, `julia`
+- **Systems & Compiled**: `cargo`, `go`, `nuget`, `conan`, `vcpkg`, `meson`, `zig`, `nimble`, `opam`, `dub`, `fpm`
+- **JVM & BEAM**: `maven` & `gradle` (with Google Android Maven & JitPack), `sbt`, `clojars`, `hex`, `rebar3`
+- **Scripting, Web & Functional**: `composer`, `gem`, `pub`, `cpan`, `luarocks`, `hackage`, `stackage`, `shards`, `haxelib`, `elm`, `pursuit`
+- **Editor Marketplaces & AI / MCP**: `vscode`, `openvsx`, `mcp`
+- **Containers, Cloud / IaC & Game Engines**: `docker` (OCI v2), `terraform` (OpenTofu), `helm` (Artifact Hub), `ansible`, `openupm` (Unity), `godot`
+- **Reproducible Builds**: `bcr` (Bazel Central Registry), `nix` (Flakes / Nixpkgs), `guix`
+- **OS & System Package Managers**: `homebrew`, `macports`, `scoop`, `winget`, `chocolatey`, `apt`, `dnf`, `pacman` (AUR), `apk`
 
 ## Quick Start
 ```bash
 npm install -g @ritualdev-lab/poly
 poly add npm:zod
 poly add pypi:fastapi
-poly add cargo:tokio
+poly add zig:mitchellh/libxev@0.2.0
+poly add gradle:androidx.core:core-ktx@1.13.1
+poly add terraform:hashicorp/aws@5.75.0
 poly audit --fix
+poly outdated --json
 poly mcp
 ```
 

@@ -57,7 +57,7 @@ import {
   writeCompositeLockfile,
 } from "./workspace/index.js";
 
-const VERSION = "0.6.3";
+const VERSION = "0.7.0";
 
 const HELP_TEXT = `
 ⚡ poly — The Universal Polyglot CLI Package & Dependency Orchestrator
@@ -72,7 +72,7 @@ COMMANDS:
   install, sync, i    Install & sync dependencies across workspace members
   update, up [pkg...] Upgrade dependencies across all ecosystems
   upgrade [pkg...]    Batch upgrade dependencies across monorepo and update poly.lock
-  outdated            Scan outdated dependencies across Node.js, Python, Rust, and Go (--json)
+  outdated            Scan outdated dependencies across all 60 ecosystems (--json)
   run <task>          Run cross-stack orchestrated tasks (e.g. 'poly run dev', 'poly run test')
   test                Run unit and integration test suites across all stack members
   list, ls            List all workspace members and direct dependencies (--json for compact)
@@ -94,7 +94,7 @@ COMMANDS:
   mcp [install]       Start stdio MCP server or 1-click install for Claude Desktop, Cursor, Windsurf
   init [--ide]        Initialize workspace or generate AI agent guidelines (.cursorrules, CLAUDE.md)
   completion <shell>  Generate native shell tab auto-completion (bash, zsh, fish, powershell)
-  which <ecosystem>   Show active CLI binary for an ecosystem (npm, jsr, pypi, conda, cargo, go, nuget, composer, gem, pub, conan, vcpkg, meson, julia, maven, gradle, sbt, hex, rebar3, swift, cocoapods, carthage, hackage, cran, cpan, luarocks)
+  which <ecosystem>   Show active CLI binary for any of the 60 built-in ecosystems (npm, pypi, cargo, go, zig, clojars, docker, terraform, nix, homebrew, apt, ...)
 
 OPTIONS:
   -D, --dev           Install as a development dependency

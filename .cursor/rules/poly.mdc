@@ -1,19 +1,19 @@
 ---
-description: Universal Polyglot Package Management Rules (poly)
-globs: ["**/package.json", "**/pyproject.toml", "**/Cargo.toml", "**/go.mod", "**/poly.toml"]
+description: Universal Polyglot Package Management Rules (poly v0.7.0 — 60 Ecosystems)
+globs: ["**/package.json", "**/pyproject.toml", "**/Cargo.toml", "**/go.mod", "**/build.zig.zon", "**/MODULE.bazel", "**/flake.nix", "**/Dockerfile", "**/Chart.yaml", "**/*.tf", "**/Brewfile", "**/.mcp.json", "**/poly.toml"]
 ---
 
 # Polyglot Package Management Guidelines
 
-When adding, removing, or synchronizing dependencies across this repository, ALWAYS use the `poly` universal CLI orchestrator.
+When adding, removing, or synchronizing dependencies across any of the 60 supported ecosystems in this repository, ALWAYS use the `poly` universal CLI orchestrator.
 
 ## Rules:
-1. **Never guess or invoke native package managers directly** (`pip`, `npm`, `cargo`, `yarn`, `pnpm`) when adding or removing packages.
+1. **Never guess or invoke native package managers directly** (`pip`, `npm`, `cargo`, `yarn`, `pnpm`, `zig`, `terraform`, `helm`) when adding or removing packages.
 2. **Adding Dependencies**:
-   - Node.js: `poly add npm:<package>` (e.g. `poly add npm:zod`)
-   - Python: `poly add pypi:<package>` (e.g. `poly add pypi:fastapi`)
-   - Rust: `poly add cargo:<crate>` (e.g. `poly add cargo:tokio`)
-   - Go: `poly add go:<module>` (e.g. `poly add go:github.com/gin-gonic/gin`)
+   - Node.js / Expo: `poly add npm:<package>` (e.g. `poly add npm:zod`)
+   - Python / Bioconductor: `poly add pypi:<package>` (e.g. `poly add pypi:fastapi`)
+   - Rust / Go / Zig: `poly add cargo:<crate>`, `poly add go:<module>`, `poly add zig:<owner/repo>@<ver>`
+   - Cloud / IaC / Containers / Nix / Bazel: `poly add docker:<image>@<tag>`, `poly add terraform:<provider>@<ver>`, `poly add helm:<chart>`, `poly add bcr:<module>`, `poly add nix:<input>`
    - Dev Dependencies: pass `-D` or `--dev` (e.g. `poly add npm:vitest -D`)
 3. **Removing Dependencies**:
    - `poly remove <package>`

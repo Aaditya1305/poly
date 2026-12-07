@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.RitualDev-Lab/poly",
   "title": "Poly",
-  "description": "Universal polyglot dependency orchestrator MCP server for Node.js, Python, Rust, and Go.",
-  "version": "0.6.3",
+  "description": "Universal polyglot dependency orchestrator MCP server across 60 ecosystems (Node.js, Python, Rust, Go, JVM, Zig, Docker/OCI, Terraform/OpenTofu, Nix, Bazel, Guix, Homebrew, APT, MCP & more).",
+  "version": "0.7.0",
   "websiteUrl": "https://poly.ritualdev.in/",
   "repository": {
     "url": "https://github.com/RitualDev-Lab/poly",
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "@ritualdev-lab/poly",
-      "version": "0.6.3",
+      "version": "0.7.0",
       "transport": {
         "type": "stdio"
       }

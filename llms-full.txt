@@ -1,19 +1,57 @@
-# Poly — Complete Technical Reference & AI Agent Guide
+# Poly — Complete Technical Reference & AI Agent Guide (v0.7.0)
 
 Canonical URL: https://poly.ritualdev.in/
 GitHub: https://github.com/RitualDev-Lab/poly
-npm: `@ritualdev-lab/poly` (`0.6.2`)
-PyPI: `poly-build`
+npm: `@ritualdev-lab/poly` (`0.7.0`)
+PyPI: `poly-build` (`0.7.0`)
+MCP Identifier: `io.github.RitualDev-Lab/poly`
 License: MIT
 
-## Supported Ecosystems
-- Node.js (`pnpm`, `bun`, `npm`)
-- Python (`uv`, `pip`)
-- Rust (`cargo`)
-- Go Modules (`go`)
-- Extended Tier 2 & long-tail adapters (`poly.toml` plugins)
+## Complete 60-Ecosystem Matrix (Phases 1–10 + Custom Plugins)
 
-## CLI & MCP Usage
-- CLI: `npx @ritualdev-lab/poly add npm:zod` / `poly audit --fix` / `poly outdated`
-- Agent mode: `poly add --agent npm:zod`
-- MCP server (`stdio`): `npx -y @ritualdev-lab/poly mcp`
+### Core & Scripting
+- `npm` (`pnpm`/`bun`/`yarn`/`npm`, `package.json`), `jsr` (`deno.json`), `expo` (`app.json`, `app.config.*`, SDK <-> React Native compatibility checker)
+- `pypi` (`uv`/`pip`, `pyproject.toml`, `requirements.txt`), `conda` (`mamba`/`conda`, `environment.yml`), `cran` (`DESCRIPTION`, `renv.lock`), `bioconductor` (`bioc:`, `BiocManager::install`), `julia` (`Project.toml`)
+- `composer` (`composer.json`), `gem` (`Gemfile`), `pub` (`pubspec.yaml`), `cpan` (`cpanfile`, `Makefile.PL`), `luarocks` (`*.rockspec`)
+
+### Systems, Compiled & Functional
+- `cargo` (`Cargo.toml`), `go` (`go.mod`), `nuget` (`*.csproj`, `Directory.Packages.props`), `conan` (`conanfile.*`), `vcpkg` (`vcpkg.json`), `meson` (`meson.build`, `*.wrap`), `swift` (`Package.swift`)
+- `zig` (`build.zig.zon` balanced-brace ZON AST mutator + `.fingerprint` hash tracking + `zig fetch --save`)
+- `nimble` (`*.nimble`), `opam` (`*.opam`, `dune-project`), `dub` (`dub.json`, `dub.sdl`), `shards` (`shard.yml`), `haxelib` (`haxelib.json`), `fpm` (`fpm.toml`)
+- `hackage` (`*.cabal`, `package.yaml`), `stackage` (`stack.yaml` LTS/Nightly snapshots), `elm` (`elm.json` exact version maps), `pursuit` (`spago.yaml`, Pursuit API)
+
+### JVM, Mobile & Game Engines
+- `maven` (`pom.xml`, `ivy.xml`), `gradle` (`build.gradle(.kts)`, `libs.versions.toml`), `sbt` (`build.sbt`) — includes automatic **Google Android Maven** (`dl.google.com/dl/android/maven2` / `google()`) and **JitPack** (`jitpack.io`) repository injection & metadata lookup
+- `clojars` (`deps.edn`, `project.clj`, `clojars.org`), `hex` (`mix.exs`), `rebar3` (`rebar.config`)
+- `cocoapods` (`Podfile`, `*.podspec`), `carthage` (`Cartfile`)
+- `openupm` (Unity `Packages/manifest.json` + auto `scopedRegistries` `package.openupm.com`), `godot` (`project.godot` + `addons/*/plugin.cfg` + Godot Asset Library API)
+
+### Editor Marketplaces & AI / MCP
+- `vscode` (`.vscode/extensions.json` + VS Code Marketplace Gallery API)
+- `openvsx` (`.vscode/extensions.json` + Open VSX Registry API)
+- `mcp` (`server.json`, `.mcp.json`, `mcp_config.json` + Official MCP Registry `registry.modelcontextprotocol.io` / MCPShelf)
+
+### Containers, Cloud / IaC & Reproducible Builds
+- `docker` (`oci:`, `Dockerfile`, `compose.yaml`, OCI v2 manifest `HEAD` digest & Bearer challenge + Docker Hub / GHCR tags)
+- `terraform` (`tf:`, `opentofu:`, `tofu:`, `.tf` HCL `required_providers` / `module` mutator, `.terraform.lock.hcl` parser, `registry.opentofu.org` / `registry.terraform.io`)
+- `helm` (`Chart.yaml`, `Chart.lock`, Artifact Hub REST API)
+- `ansible` (`requirements.yml`, `galaxy.yml`, `galaxy.ansible.com` v3 collections)
+- `bcr` (`MODULE.bazel` Starlark `bazel_dep` mutator, `MODULE.bazel.lock`, `bcr.bazel.build`)
+- `nix` (`flake.nix`, `flake.lock` JSON graph parser, `shell.nix`)
+- `guix` (`manifest.scm`, `channels.scm`, `guix pull` / `guix shell`)
+
+### OS & System Package Managers
+- macOS / Cross-platform: `homebrew` (`Brewfile`, `formulae.brew.sh` formulae & casks), `macports` (`Portfile`, `ports.macports.org`)
+- Windows: `scoop` (`scoopfile.json`), `winget` (`packages.winget`, `winget-pkgs`), `chocolatey` (`packages.config`, `community.chocolatey.org`)
+- Linux: `apt` (`Aptfile`, OSV `Debian`), `dnf` (`rpms.in.yaml`, `dnf`/`yum`, OSV `Red Hat`), `pacman` (`PKGBUILD`, `aur.archlinux.org/rpc/v5`, `pacman`/`yay`/`paru`, OSV `Arch Linux`), `apk` (`APKBUILD`, OSV `Alpine`)
+
+## Lazy-Loading & Zero-Dependency CLI Guarantees
+- Zero runtime npm dependencies (`package.json` `dependencies` is empty).
+- All 60 engine implementations load lazily on demand via `EngineRegistry.registerLazy()` in 10 grouped chunks (`core`, `backend-mobile`, `cpp-julia`, `tier2-manifest`, `longtail`, `phase6`–`phase10`), keeping cold CLI startup near-instant.
+- Custom engines supported declaratively via `[engines.custom.<name>]` in `poly.toml`.
+
+## CLI & MCP Usage for Autonomous AI Agents
+- Compact token-saving JSON mode: `poly add --agent npm:zod`, `poly detect --json`, `poly list --json`, `poly outdated --json`, `poly audit --json`, `poly doctor --json`
+- Supply-chain firewall & quarantine: `poly firewall check npm:zod`, `poly sandbox check npm:pkg`, `poly audit --fix`, `poly policy --fail-on-violation`
+- Cryptographic provenance & SBOM: `poly lock --verify`, `poly attest generate|sign|verify`, `poly sbom --format cyclonedx|spdx`
+- MCP stdio server (`poly-mcp` v0.7.0): `npx -y @ritualdev-lab/poly mcp` (tools: `poly_detect_workspace`, `poly_resolve_package`, `poly_add_dependency`, `poly_remove_dependency`, `poly_sync_workspace`, `poly_audit_security`, `poly_verify_lock`, `poly_fix_vulnerabilities`, `poly_update_dependency`, `poly_doctor`, `poly_generate_docker`, `poly_generate_attestation`, `poly_verify_attestation`, `poly_evaluate_policy`).
