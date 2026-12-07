@@ -4,5 +4,5 @@ poly-build: The Universal Polyglot CLI Package & Dependency Orchestrator across 
 
 from .cli import get_binary_path, main
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 __all__ = ["get_binary_path", "main", "__version__"]

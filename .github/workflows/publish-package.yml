@@ -44,6 +44,13 @@ jobs:
           npm pack --pack-destination release-artifacts
 
       - name: Publish to GitHub Packages
-        run: npm publish ./release-artifacts/*.tgz --registry=https://npm.pkg.github.com --provenance=false
+        run: |
+          PKG=$(node -p "require('./package.json').name")
+          VER=$(node -p "require('./package.json').version")
+          if npm view "${PKG}@${VER}" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
+            echo "${PKG}@${VER} already published on GitHub Packages; skipping."
+          else
+            npm publish ./release-artifacts/*.tgz --registry=https://npm.pkg.github.com --provenance=false
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

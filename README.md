@@ -1,6 +1,6 @@
 # poly ⚡
 
-> **The Universal Polyglot CLI Package & Dependency Orchestrator (`v0.7.0`)**  
+> **The Universal Polyglot CLI Package & Dependency Orchestrator (`v0.7.1`)**  
 > One consistent syntax to add, remove, audit, and synchronize dependencies across **60 built-in ecosystems** — Languages, Containers, IaC, Reproducible Builds, Editors, MCP Registries, Game Engines & OS Package Managers.
 
 [![CI](https://github.com/RitualDev-Lab/poly/actions/workflows/ci.yml/badge.svg)](https://github.com/RitualDev-Lab/poly/actions)
@@ -10,7 +10,7 @@
 
 **Official Web Platform & Interactive Simulator**: [https://poly.ritualdev.in](https://poly.ritualdev.in)  
 **Official VS Code Extension**: [RitualDev-Lab/vscode-poly](https://github.com/RitualDev-Lab/vscode-poly)  
-**Official GitHub Action**: [RitualDev-Lab/setup-poly](https://github.com/RitualDev-Lab/setup-poly)  
+**Official GitHub Actions**: [RitualDev-Lab/poly](https://github.com/RitualDev-Lab/poly) (`Poly Dependency Orchestrator`) & [RitualDev-Lab/setup-poly](https://github.com/RitualDev-Lab/setup-poly)  
 **Enterprise Web Repository**: [RitualDev-Lab/poly-web](https://github.com/RitualDev-Lab/poly-web)
 
 ```bash
@@ -139,7 +139,24 @@ npx @ritualdev-lab/poly add pypi:fastapi
 
 ### GitHub Actions CI/CD Integration
 
-Use the official [setup-poly](https://github.com/RitualDev-Lab/setup-poly) action in your workflow:
+Run the all-in-one **Poly Dependency Orchestrator** action directly from GitHub Marketplace:
+
+```yaml
+- name: Cross-stack CVE security gate (with SARIF output)
+  uses: RitualDev-Lab/poly@v0.7.1
+  with:
+    command: 'audit'
+    fail-on: 'high'
+    format: 'sarif'
+    output-file: 'poly-security.sarif'
+
+- name: Verify zero lockfile drift
+  uses: RitualDev-Lab/poly@v0.7.1
+  with:
+    command: 'lock --verify'
+```
+
+Or install the standalone CLI across runner steps with [setup-poly](https://github.com/marketplace/actions/setup-poly):
 
 ```yaml
 - name: Set up Poly

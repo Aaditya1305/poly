@@ -1,0 +1,135 @@
+name: "Poly Dependency Orchestrator"
+description: "Universal polyglot dependency & security gate across 60 ecosystems (audit, SBOM, frozen lockfile, outdated & license checks)."
+author: "RitualDev Lab"
+
+branding:
+  icon: "layers"
+  color: "blue"
+
+inputs:
+  command:
+    description: "Poly subcommand or full command to execute (e.g. 'audit', 'install --frozen', 'lock --verify', 'outdated', 'sbom', 'policy', 'license', 'detect')"
+    required: false
+    default: "audit"
+  working-directory:
+    description: "Working directory to run poly inside"
+    required: false
+    default: "."
+  fail-on:
+    description: "Vulnerability severity threshold for audit/fix (critical, high, medium, low; empty to disable)"
+    required: false
+    default: "high"
+  format:
+    description: "Output format (table, json, sarif, cyclonedx, spdx)"
+    required: false
+    default: ""
+  output-file:
+    description: "File path to write generated report or SBOM artifact"
+    required: false
+    default: ""
+  frozen:
+    description: "Pass --frozen when running install/sync to enforce zero-drift lockfiles"
+    required: false
+    default: "false"
+  args:
+    description: "Additional CLI flags appended to the poly command"
+    required: false
+    default: ""
+  version:
+    description: "Version of @ritualdev-lab/poly to use when installing/running via npx (default: latest)"
+    required: false
+    default: "latest"
+
+outputs:
+  exit-code:
+    description: "Exit code returned by poly"
+    value: ${{ steps.run-poly.outputs.exit-code }}
+  output-file:
+    description: "Generated output report or SBOM path (if configured)"
+    value: ${{ steps.run-poly.outputs.output-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Poly Dependency & Security Gate
+      id: run-poly
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_WORKING_DIR: ${{ inputs.working-directory }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUTPUT_FILE: ${{ inputs.output-file }}
+        INPUT_FROZEN: ${{ inputs.frozen }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set +e
+
+        read -r -a CMD_PARTS <<< "$INPUT_COMMAND"
+        PRIMARY_CMD="${CMD_PARTS[0]:-audit}"
+
+        FLAGS=()
+        if [ -n "$INPUT_FAIL_ON" ] && { [ "$PRIMARY_CMD" = "audit" ] || [ "$PRIMARY_CMD" = "fix" ]; }; then
+          if [[ " $INPUT_COMMAND $INPUT_ARGS " != *" --fail-on "* ]]; then
+            FLAGS+=("--fail-on" "$INPUT_FAIL_ON")
+          fi
+        fi
+
+        if [ -n "$INPUT_FORMAT" ] && [[ " $INPUT_COMMAND $INPUT_ARGS " != *" --format "* ]]; then
+          FLAGS+=("--format" "$INPUT_FORMAT")
+        fi
+
+        if [ -n "$INPUT_OUTPUT_FILE" ] && [[ " $INPUT_COMMAND $INPUT_ARGS " != *" --output "* ]] && [[ " $INPUT_COMMAND $INPUT_ARGS " != *" -o "* ]]; then
+          FLAGS+=("--output" "$INPUT_OUTPUT_FILE")
+        fi
+
+        if [ "$INPUT_FROZEN" = "true" ] && { [ "$PRIMARY_CMD" = "install" ] || [ "$PRIMARY_CMD" = "sync" ] || [ "$PRIMARY_CMD" = "i" ]; }; then
+          if [[ " $INPUT_COMMAND $INPUT_ARGS " != *" --frozen "* ]]; then
+            FLAGS+=("--frozen")
+          fi
+        fi
+
+        EXTRA_PARTS=()
+        if [ -n "$INPUT_ARGS" ]; then
+          read -r -a EXTRA_PARTS <<< "$INPUT_ARGS"
+        fi
+
+        RUNNER_CMD=()
+        if [ -f "$ACTION_PATH/dist/cli.js" ] && command -v node >/dev/null 2>&1; then
+          RUNNER_CMD=(node "$ACTION_PATH/dist/cli.js")
+        elif command -v poly >/dev/null 2>&1; then
+          RUNNER_CMD=(poly)
+        elif command -v npx >/dev/null 2>&1; then
+          RUNNER_CMD=(npx --yes "@ritualdev-lab/poly@${INPUT_VERSION}")
+        else
+          echo "Node.js/npx not detected; installing standalone poly binary..."
+          curl -fsSL https://poly.ritualdev.in/install.sh | sh
+          export PATH="$HOME/.poly/bin:$PATH"
+          RUNNER_CMD=(poly)
+        fi
+
+        mkdir -p "$INPUT_WORKING_DIR"
+        pushd "$INPUT_WORKING_DIR" >/dev/null
+
+        "${RUNNER_CMD[@]}" "${CMD_PARTS[@]}" "${FLAGS[@]}" "${EXTRA_PARTS[@]}"
+        EXIT_CODE=$?
+
+        popd >/dev/null
+
+        {
+          echo "exit-code=$EXIT_CODE"
+          echo "output-file=$INPUT_OUTPUT_FILE"
+        } >> "$GITHUB_OUTPUT"
+
+        {
+          echo "### ⚡ Poly (${INPUT_COMMAND})"
+          echo "- **Working directory:** \`${INPUT_WORKING_DIR}\`"
+          echo "- **Exit code:** \`${EXIT_CODE}\`"
+          if [ -n "$INPUT_OUTPUT_FILE" ]; then
+            echo "- **Output artifact:** \`${INPUT_OUTPUT_FILE}\`"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        exit "$EXIT_CODE"
