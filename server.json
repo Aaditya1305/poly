@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.RitualDev-Lab/poly",
   "title": "Poly",
-  "description": "Universal polyglot dependency orchestrator MCP server across 60 ecosystems (Node.js, Python, Rust, Go, JVM, Zig, Docker/OCI, Terraform/OpenTofu, Nix, Bazel, Guix, Homebrew, APT, MCP & more).",
+  "description": "Universal polyglot dependency & MCP server across 60 ecosystems (Languages, OCI, Terraform, Nix, OS).",
   "version": "0.7.0",
   "websiteUrl": "https://poly.ritualdev.in/",
   "repository": {
