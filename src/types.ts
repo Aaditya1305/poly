@@ -35,7 +35,17 @@ export type BuiltinEcosystem =
   | "mcp"
   | "bioconductor"
   | "stackage"
-  | "expo";
+  | "expo"
+  | "nimble"
+  | "opam"
+  | "dub"
+  | "shards"
+  | "haxelib"
+  | "fpm"
+  | "zig"
+  | "clojars"
+  | "elm"
+  | "pursuit";
 export type Ecosystem = BuiltinEcosystem | (string & {});
 
 export interface CustomEngineDefinition {

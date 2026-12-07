@@ -114,9 +114,9 @@ test("Phase 5 Engines - Resolves CLI args for cabal/stack, CRAN Rscript, cpanm, 
 test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands templates, detects & locks", () => {
   const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-phase5-custom-"));
   const bazelDir = path.join(wsDir, "svc-bazel");
-  const zigDir = path.join(wsDir, "svc-zig");
+  const odinDir = path.join(wsDir, "svc-odin");
   fs.mkdirSync(bazelDir, { recursive: true });
-  fs.mkdirSync(zigDir, { recursive: true });
+  fs.mkdirSync(odinDir, { recursive: true });
 
   fs.writeFileSync(
     path.join(wsDir, "poly.toml"),
@@ -124,7 +124,7 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
       'name = "custom-polyglot"',
       "",
       "[workspace]",
-      'members = ["svc-bazel", "svc-zig"]',
+      'members = ["svc-bazel", "svc-odin"]',
       "",
       "[engines.custom.bazel]",
       'manifest = "MODULE.bazel"',
@@ -136,12 +136,12 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
       'install = "fetch //..."',
       'update = "mod deps --update={name}"',
       "",
-      "[engines.custom.zig]",
-      'manifest = "*.zon"',
-      'lockfile = "build.zig.zon.lock"',
-      'command = "zig"',
-      'add = ["fetch", "--save", "{name}@{cleanVersion}"]',
-      'install = ["build", "--fetch"]',
+      "[engines.custom.odin]",
+      'manifest = "*.odinpkg"',
+      'lockfile = "odin.lock"',
+      'command = "odin"',
+      'add = ["pkg", "add", "{name}@{cleanVersion}"]',
+      'install = ["pkg", "sync"]',
       "",
     ].join("\n"),
   );
@@ -150,16 +150,16 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
     'bazel_dep(name = "rules_cc", version = "0.0.10")\n',
   );
   fs.writeFileSync(path.join(bazelDir, "MODULE.bazel.lock"), "{}\n");
-  fs.writeFileSync(path.join(zigDir, "build.zig.zon"), '.{ .name = "demo" }\n');
+  fs.writeFileSync(path.join(odinDir, "app.odinpkg"), 'name = "demo"\n');
 
   try {
     const config = loadWorkspaceConfig(wsDir);
     assert.ok(config?.engines?.custom?.bazel);
-    assert.ok(config?.engines?.custom?.zig);
+    assert.ok(config?.engines?.custom?.odin);
 
     // Detection picks up both exact and glob custom manifests
     assert.equal(detectContexts(bazelDir)[0]?.ecosystem, "bazel");
-    assert.equal(detectContexts(zigDir)[0]?.ecosystem, "zig");
+    assert.equal(detectContexts(odinDir)[0]?.ecosystem, "odin");
 
     // Command template expansion omits dangling @ when version missing
     const pkgNoVer = parsePackageSpec("bazel:rules_go");
@@ -185,10 +185,10 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
       args: ["fetch", "//..."],
     });
 
-    const zigEngine = engineRegistry.createEngine("zig");
-    assert.deepEqual(zigEngine.resolveInstallArgs(), {
-      command: "zig",
-      args: ["build", "--fetch"],
+    const odinEngine = engineRegistry.createEngine("odin");
+    assert.deepEqual(odinEngine.resolveInstallArgs(), {
+      command: "odin",
+      args: ["pkg", "sync"],
     });
 
     const lock = writeCompositeLockfile(wsDir);
@@ -196,7 +196,7 @@ test("Phase 5 Custom Plugins - Loads [engines.custom.*] from poly.toml, expands 
     assert.equal(verifyCompositeLockfile(wsDir).isDrifted, false);
   } finally {
     engineRegistry.unregister("bazel");
-    engineRegistry.unregister("zig");
+    engineRegistry.unregister("odin");
     fs.rmSync(wsDir, { recursive: true, force: true });
   }
 });

@@ -16,8 +16,25 @@ export function applyManifestTransform(
   transform: (content: string, resolvedPath: string) => string,
 ): ManifestMutationResult | null {
   for (const rel of candidates) {
-    if (!rel || rel.includes("*") || rel.includes("?")) continue;
-    const fullPath = path.join(cwd, rel);
+    if (!rel) continue;
+    let resolvedRel = rel;
+    if (rel.includes("*") || rel.includes("?")) {
+      try {
+        const escaped = rel
+          .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+          .replace(/\*/g, ".*")
+          .replace(/\?/g, ".");
+        const match = fs
+          .readdirSync(cwd)
+          .sort()
+          .find((entry) => new RegExp(`^${escaped}$`, "i").test(entry));
+        if (!match) continue;
+        resolvedRel = match;
+      } catch {
+        continue;
+      }
+    }
+    const fullPath = path.join(cwd, resolvedRel);
     if (!fs.existsSync(fullPath)) continue;
 
     const current = fs.readFileSync(fullPath, "utf-8");
@@ -26,7 +43,7 @@ export function applyManifestTransform(
     if (changed) {
       fs.writeFileSync(fullPath, next, "utf-8");
     }
-    return { manifestFile: rel, changed };
+    return { manifestFile: resolvedRel, changed };
   }
   return null;
 }

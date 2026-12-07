@@ -6,6 +6,7 @@ import {
   extractBackendMobileDependencies,
   extractLongTailDependencies,
   extractPhase6Dependencies,
+  extractPhase7Dependencies,
   extractTier2ManifestDependencies,
 } from "../workspace/crypto.js";
 import { compareSemver } from "./semver.js";
@@ -740,6 +741,301 @@ async function fetchExpoLatest(name: string): Promise<string | null> {
   return fetchNpmLatest(name === "expo-sdk" ? "expo" : name);
 }
 
+async function fetchNimbleLatest(name: string): Promise<string | null> {
+  const cacheKey = `nimble:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://nimble.directory/api/v1/packages/${encodeURIComponent(name)}.json`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string; versions?: string[] };
+    const latest = data.version ?? data.versions?.[0] ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchOpamLatest(name: string): Promise<string | null> {
+  const cacheKey = `opam:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://opam.ocaml.org/packages/${encodeURIComponent(name)}/`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const html = await res.text();
+    const prefix = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const versions = Array.from(
+      html.matchAll(new RegExp(`${prefix}\\.([0-9][A-Za-z0-9._-]*)`, "g")),
+    )
+      .map((m) => m[1])
+      .filter((v): v is string => Boolean(v));
+    const latest = versions[versions.length - 1] ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchDubLatest(name: string): Promise<string | null> {
+  const cacheKey = `dub:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://code.dlang.org/api/packages/${encodeURIComponent(name)}/latest`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const text = (await res.text()).replace(/^"+|"+$/g, "").trim();
+    const latest = text || null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchShardsLatest(name: string): Promise<string | null> {
+  const cacheKey = `shards:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://shardbox.org/api/shards/${encodeURIComponent(name)}`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { latest_release?: { version?: string }; version?: string };
+    const latest = data.latest_release?.version ?? data.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchHaxelibLatest(name: string): Promise<string | null> {
+  const cacheKey = `haxelib:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://lib.haxe.org/p/${encodeURIComponent(name)}/`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const html = await res.text();
+    const match =
+      html.match(/class="version"[^>]*>([0-9]+\.[0-9]+(?:\.[0-9]+)?)</i) ??
+      html.match(new RegExp(`/p/${name}/([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)`, "i"));
+    const latest = match?.[1] ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchFpmLatest(name: string): Promise<string | null> {
+  const cacheKey = `fpm:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://fpm.fortran-lang.org/packages/${encodeURIComponent(name)}.json`,
+      {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string; latest?: string };
+    const latest = data.version ?? data.latest ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchZigLatest(name: string): Promise<string | null> {
+  const cacheKey = `zig:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(`https://zigistry.dev/api/packages/${encodeURIComponent(name)}`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as { version?: string; latest_version?: string };
+    const latest = data.latest_version ?? data.version ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchClojarsLatest(name: string): Promise<string | null> {
+  const coord = name.includes("/") ? name : `${name}/${name}`;
+  const cacheKey = `clojars:${coord}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const [groupId, artifactId] = coord.split("/", 2);
+    const res = await fetch(
+      `https://clojars.org/api/artifacts/${encodeURIComponent(groupId)}/${encodeURIComponent(artifactId)}`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = (await res.json()) as { latest_release?: string; latest_version?: string };
+      const latest = data.latest_release ?? data.latest_version ?? null;
+      if (latest) {
+        REGISTRY_CACHE.set(cacheKey, latest);
+        return latest;
+      }
+    }
+    const mavenFallback = await fetchMavenLatest(`${groupId}:${artifactId}`);
+    REGISTRY_CACHE.set(cacheKey, mavenFallback);
+    return mavenFallback;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchElmLatest(name: string): Promise<string | null> {
+  const cacheKey = `elm:${name}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  const [owner, pkg] = name.split("/", 2);
+  if (!owner || !pkg) return null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://package.elm-lang.org/packages/${encodeURIComponent(owner)}/${encodeURIComponent(pkg)}/releases.json`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as Record<string, unknown>;
+    const versions = Object.keys(data);
+    const latest =
+      versions.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
+async function fetchPursuitLatest(name: string): Promise<string | null> {
+  const pkgName = name.startsWith("purescript-") ? name : `purescript-${name}`;
+  const cacheKey = `pursuit:${pkgName}`;
+  if (REGISTRY_CACHE.has(cacheKey)) return REGISTRY_CACHE.get(cacheKey) || null;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const res = await fetch(
+      `https://pursuit.purescript.org/packages/${encodeURIComponent(pkgName)}/available-versions`,
+      { signal: controller.signal, headers: { Accept: "application/json" } },
+    );
+    clearTimeout(timer);
+    if (!res.ok) {
+      REGISTRY_CACHE.set(cacheKey, null);
+      return null;
+    }
+    const data = (await res.json()) as unknown;
+    let versions: string[] = [];
+    if (Array.isArray(data)) {
+      versions = data.map((item) =>
+        Array.isArray(item) ? String(item[0] ?? "") : String(item ?? ""),
+      );
+    }
+    const clean = versions.filter(Boolean).map((v) => v.replace(/^v/, ""));
+    const latest =
+      clean.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
+    REGISTRY_CACHE.set(cacheKey, latest);
+    return latest;
+  } catch {
+    REGISTRY_CACHE.set(cacheKey, null);
+    return null;
+  }
+}
+
 /**
  * Dispatches to registry fetcher based on ecosystem.
  */
@@ -796,6 +1092,26 @@ export async function fetchLatestVersion(
       return fetchStackageLatest(name);
     case "expo":
       return fetchExpoLatest(name);
+    case "nimble":
+      return fetchNimbleLatest(name);
+    case "opam":
+      return fetchOpamLatest(name);
+    case "dub":
+      return fetchDubLatest(name);
+    case "shards":
+      return fetchShardsLatest(name);
+    case "haxelib":
+      return fetchHaxelibLatest(name);
+    case "fpm":
+      return fetchFpmLatest(name);
+    case "zig":
+      return fetchZigLatest(name);
+    case "clojars":
+      return fetchClojarsLatest(name);
+    case "elm":
+      return fetchElmLatest(name);
+    case "pursuit":
+      return fetchPursuitLatest(name);
     default:
       return null;
   }
@@ -990,6 +1306,27 @@ function extractDeclaredDependencies(
     case "stackage":
     case "expo": {
       for (const item of extractPhase6Dependencies(manifestPath, content, ecosystem)) {
+        if (item.version === "any" || item.version === "latest") continue;
+        deps.push({
+          name: item.name,
+          version: item.version,
+          ecosystem: item.ecosystem,
+          memberPath,
+        });
+      }
+      break;
+    }
+    case "nimble":
+    case "opam":
+    case "dub":
+    case "shards":
+    case "haxelib":
+    case "fpm":
+    case "zig":
+    case "clojars":
+    case "elm":
+    case "pursuit": {
+      for (const item of extractPhase7Dependencies(manifestPath, content, ecosystem)) {
         if (item.version === "any" || item.version === "latest") continue;
         deps.push({
           name: item.name,

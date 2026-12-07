@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { parseZigZonDependencies } from "../engines/mutators/phase7.js";
 import type { Ecosystem } from "../types.js";
 
 export interface ParsedManifestDep {
@@ -375,6 +376,21 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "stackage":
     case "expo": {
       for (const item of extractPhase6Dependencies(manifestPath, content, ecosystem)) {
+        deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
+      }
+      break;
+    }
+    case "nimble":
+    case "opam":
+    case "dub":
+    case "shards":
+    case "haxelib":
+    case "fpm":
+    case "zig":
+    case "clojars":
+    case "elm":
+    case "pursuit": {
+      for (const item of extractPhase7Dependencies(manifestPath, content, ecosystem)) {
         deps.push(`${item.ecosystem}:${item.name}@${item.version}`);
       }
       break;
@@ -949,6 +965,234 @@ export function extractPhase6Dependencies(
       }
     } catch {
       // Ignore malformed Expo config
+    }
+    return deps;
+  }
+
+  return deps;
+}
+
+/**
+ * Extracts dependency name/version pairs for Phase 7 languages & compilers
+ * (nimble, opam, dub, shards, haxelib, fpm, zig, clojars, elm, pursuit).
+ */
+export function extractPhase7Dependencies(
+  manifestPath: string,
+  content: string,
+  ecosystem: Ecosystem,
+): ParsedManifestDep[] {
+  const deps: ParsedManifestDep[] = [];
+  const fileName = path.basename(manifestPath).toLowerCase();
+
+  if (ecosystem === "nimble") {
+    for (const m of content.matchAll(/^\s*requires\s+(.+)$/gm)) {
+      const line = m[1] ?? "";
+      for (const item of line.matchAll(
+        /["']([A-Za-z0-9_.-]+)(?:\s*(?:>=|<=|==|~=|#)?\s*([^"']+))?["']/g,
+      )) {
+        if (item[1] && item[1].toLowerCase() !== "nim") {
+          deps.push({
+            ecosystem: "nimble",
+            name: item[1],
+            version: item[2]?.replace(/^[>=<~\s]+/, "").trim() || "latest",
+          });
+        }
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "opam") {
+    const depBlock = content.match(/\bdepends\s*:\s*\[([\s\S]*?)\]/);
+    const inner = depBlock?.[1] ?? "";
+    for (const m of inner.matchAll(
+      /"([A-Za-z0-9_.-]+)"(?:\s*\{[^}]*(?:>=|==|=)\s*"([^"]+)"[^}]*\})?/g,
+    )) {
+      if (m[1] && m[1] !== "ocaml" && m[1] !== "dune") {
+        deps.push({ ecosystem: "opam", name: m[1], version: m[2] || "latest" });
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "dub") {
+    if (fileName.endsWith(".sdl")) {
+      for (const m of content.matchAll(/^\s*dependency\s+"([^"]+)"(?:\s+version="([^"]+)")?/gm)) {
+        if (m[1]) {
+          deps.push({
+            ecosystem: "dub",
+            name: m[1],
+            version: m[2]?.replace(/^[~>=<\s]+/, "").trim() || "latest",
+          });
+        }
+      }
+      return deps;
+    }
+    try {
+      const json = JSON.parse(content) as { dependencies?: Record<string, unknown> };
+      for (const [name, raw] of Object.entries(json.dependencies ?? {})) {
+        const ver =
+          typeof raw === "string"
+            ? raw.replace(/^[~>=<\s]+/, "").trim()
+            : typeof raw === "object" && raw && "version" in raw
+              ? String((raw as { version?: string }).version ?? "").replace(/^[~>=<\s]+/, "")
+              : "";
+        deps.push({ ecosystem: "dub", name, version: ver || "latest" });
+      }
+    } catch {
+      // Ignore malformed dub.json
+    }
+    return deps;
+  }
+
+  if (ecosystem === "shards") {
+    let section: "deps" | "other" = "other";
+    let currentPkg: string | undefined;
+    for (const rawLine of content.split(/\r?\n/)) {
+      if (!rawLine.trim() || rawLine.trim().startsWith("#")) continue;
+      if (/^(?:dependencies|development_dependencies)\s*:/i.test(rawLine)) {
+        section = "deps";
+        currentPkg = undefined;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) {
+        section = "other";
+        currentPkg = undefined;
+        continue;
+      }
+      if (section === "deps") {
+        const pkgHdr = rawLine.match(/^\s{2}([A-Za-z0-9_.-]+)\s*:/);
+        if (pkgHdr?.[1]) {
+          currentPkg = pkgHdr[1];
+          deps.push({ ecosystem: "shards", name: currentPkg, version: "latest" });
+          continue;
+        }
+        const verMatch = rawLine.match(
+          /^\s{4,}version\s*:\s*["']?(?:~>\s*|>=?\s*)?([^"'\s#]+)["']?/,
+        );
+        if (verMatch?.[1] && currentPkg) {
+          const target = deps[deps.length - 1];
+          if (target && target.name === currentPkg) target.version = verMatch[1];
+        }
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "haxelib") {
+    try {
+      const json = JSON.parse(content) as { dependencies?: Record<string, string> };
+      for (const [name, ver] of Object.entries(json.dependencies ?? {})) {
+        deps.push({
+          ecosystem: "haxelib",
+          name,
+          version: typeof ver === "string" && ver.trim() ? ver.trim() : "latest",
+        });
+      }
+    } catch {
+      // Ignore malformed haxelib.json
+    }
+    return deps;
+  }
+
+  if (ecosystem === "fpm") {
+    let inDeps = false;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      if (/^\[(?:dependencies|dev-dependencies)\]$/.test(trimmed)) {
+        inDeps = true;
+        continue;
+      }
+      if (trimmed.startsWith("[") && inDeps) {
+        inDeps = false;
+        continue;
+      }
+      if (inDeps) {
+        const m = trimmed.match(
+          /^([A-Za-z0-9_.-]+)\s*=\s*(?:"([^"]+)"|\{[^}]*tag\s*=\s*"v?([^"]+)")/,
+        );
+        if (m?.[1]) {
+          const v = m[2] ?? m[3] ?? "latest";
+          deps.push({ ecosystem: "fpm", name: m[1], version: v === "*" ? "latest" : v });
+        }
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "zig") {
+    for (const item of parseZigZonDependencies(content)) {
+      deps.push({
+        ecosystem: "zig",
+        name: item.name,
+        version: item.version || "latest",
+      });
+    }
+    return deps;
+  }
+
+  if (ecosystem === "clojars") {
+    if (fileName === "project.clj") {
+      for (const m of content.matchAll(/\[([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s+"([^"]+)"\]/g)) {
+        if (m[1] && m[1] !== "org.clojure/clojure") {
+          deps.push({ ecosystem: "clojars", name: m[1], version: m[2] });
+        }
+      }
+      return deps;
+    }
+    for (const m of content.matchAll(
+      /([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s+\{:mvn\/version\s+"([^"]+)"/g,
+    )) {
+      if (m[1] && m[1] !== "org.clojure/clojure") {
+        deps.push({ ecosystem: "clojars", name: m[1], version: m[2] });
+      }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "elm") {
+    try {
+      const json = JSON.parse(content) as {
+        dependencies?: { direct?: Record<string, string> };
+        "test-dependencies"?: { direct?: Record<string, string> };
+      };
+      for (const [name, ver] of Object.entries({
+        ...(json.dependencies?.direct ?? {}),
+        ...(json["test-dependencies"]?.direct ?? {}),
+      })) {
+        deps.push({ ecosystem: "elm", name, version: ver });
+      }
+    } catch {
+      // Ignore malformed elm.json
+    }
+    return deps;
+  }
+
+  if (ecosystem === "pursuit") {
+    let inDeps = false;
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      if (trimmed === "dependencies:") {
+        inDeps = true;
+        continue;
+      }
+      if (inDeps && /^\S/.test(rawLine) && !trimmed.startsWith("-")) {
+        inDeps = false;
+        continue;
+      }
+      if (inDeps && trimmed.startsWith("-")) {
+        const entry = trimmed.slice(1).trim();
+        const m = entry.match(/^([A-Za-z0-9_-]+)(?:\s*:\s*["']?([^"'\s]+)["']?)?$/);
+        if (m?.[1]) {
+          deps.push({
+            ecosystem: "pursuit",
+            name: m[1],
+            version: m[2]?.replace(/^[>=<~v\s]+/, "").trim() || "latest",
+          });
+        }
+      }
     }
     return deps;
   }

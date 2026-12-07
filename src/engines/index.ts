@@ -3,6 +3,7 @@ import { CORE_ADAPTERS } from "./core.js";
 import { CPP_JULIA_ADAPTERS } from "./cpp-julia.js";
 import { LONGTAIL_ADAPTERS } from "./longtail.js";
 import { PHASE6_ADAPTERS } from "./phase6.js";
+import { PHASE7_ADAPTERS } from "./phase7.js";
 import { engineRegistry } from "./registry.js";
 import { TIER2_MANIFEST_ADAPTERS } from "./tier2-manifest.js";
 
@@ -14,6 +15,7 @@ for (const adapter of [
   ...TIER2_MANIFEST_ADAPTERS,
   ...LONGTAIL_ADAPTERS,
   ...PHASE6_ADAPTERS,
+  ...PHASE7_ADAPTERS,
 ]) {
   engineRegistry.register(adapter);
 }
@@ -92,6 +94,37 @@ export {
   type ExpoCompatibilityIssue,
   type ExpoCompatibilityReport,
 } from "./mutators/phase6.js";
+export {
+  PHASE7_ADAPTERS,
+  clojarsAdapter,
+  dubAdapter,
+  elmAdapter,
+  fpmAdapter,
+  haxelibAdapter,
+  nimbleAdapter,
+  opamAdapter,
+  pursuitAdapter,
+  shardsAdapter,
+  zigAdapter,
+} from "./phase7.js";
+export {
+  mutateClojureDepsEdn,
+  mutateDubManifest,
+  mutateElmJson,
+  mutateFpmToml,
+  mutateHaxelibJson,
+  mutateLeinProjectClj,
+  mutateNimbleFile,
+  mutateOpamFile,
+  mutateShardYml,
+  mutateSpagoYaml,
+  mutateZigZon,
+  parseClojureCoordinates,
+  parseZigZonDependencies,
+  parseZigZonFingerprint,
+  type ZigZonDependency,
+  type ZigZonMetadata,
+} from "./mutators/phase7.js";
 export { NodeEngine, type NodeCli } from "./node.js";
 export { PythonEngine, type PythonCli } from "./python.js";
 export {

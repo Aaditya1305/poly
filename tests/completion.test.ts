@@ -73,6 +73,16 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
       "bioconductor",
       "stackage",
       "expo",
+      "nimble",
+      "opam",
+      "dub",
+      "shards",
+      "haxelib",
+      "fpm",
+      "zig",
+      "clojars",
+      "elm",
+      "pursuit",
     ]);
   });
 

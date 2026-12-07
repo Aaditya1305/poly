@@ -777,6 +777,138 @@ export async function fetchRegistryMetadata(
       return meta;
     }
 
+    if (ecosystem === "clojars") {
+      const coord = packageName.includes("/") ? packageName : `${packageName}/${packageName}`;
+      const [groupId, artifactId] = coord.split("/", 2);
+      const base = mirrorBase || "https://clojars.org/api/artifacts";
+      const res = await fetch(
+        `${base}/${encodeURIComponent(groupId)}/${encodeURIComponent(artifactId)}`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        latest_release?: string;
+        latest_version?: string;
+        recent_versions?: Array<{ version?: string }>;
+        licenses?: Array<{ name?: string }>;
+      };
+      const license = normalizeLicenseString(data.licenses?.[0]?.name ?? "EPL-1.0");
+      const versions: Record<string, PackageVersionMetadata> = {};
+      for (const rv of data.recent_versions ?? []) {
+        if (rv.version) versions[rv.version] = { version: rv.version, license };
+      }
+      const latestVersion = data.latest_release ?? data.latest_version;
+      if (latestVersion && !versions[latestVersion]) {
+        versions[latestVersion] = { version: latestVersion, license };
+      }
+      const meta: RegistryMetadata = {
+        name: coord,
+        ecosystem: "clojars",
+        latestVersion,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "elm") {
+      const [owner, pkg] = packageName.split("/", 2);
+      if (!owner || !pkg) {
+        clearTimeout(timer);
+        return null;
+      }
+      const base = mirrorBase || "https://package.elm-lang.org/packages";
+      const res = await fetch(
+        `${base}/${encodeURIComponent(owner)}/${encodeURIComponent(pkg)}/releases.json`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as Record<string, number>;
+      const versions: Record<string, PackageVersionMetadata> = {};
+      const keys = Object.keys(data).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true }),
+      );
+      for (const ver of keys) {
+        const ts =
+          typeof data[ver] === "number" ? new Date(data[ver] * 1000).toISOString() : undefined;
+        versions[ver] = { version: ver, publishedAt: ts, license: "BSD-3-CLAUSE" };
+      }
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "elm",
+        latestVersion: keys[keys.length - 1],
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "pursuit") {
+      const pkgName = packageName.startsWith("purescript-")
+        ? packageName
+        : `purescript-${packageName}`;
+      const res = await fetch(
+        `https://pursuit.purescript.org/packages/${encodeURIComponent(pkgName)}/available-versions`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as unknown[];
+      const versions: Record<string, PackageVersionMetadata> = {};
+      let latestVersion: string | undefined;
+      for (const item of data ?? []) {
+        const ver = String(Array.isArray(item) ? item[0] : item).replace(/^v/, "");
+        if (!ver) continue;
+        latestVersion = ver;
+        versions[ver] = { version: ver, license: "BSD-3-CLAUSE" };
+      }
+      const meta: RegistryMetadata = {
+        name: pkgName,
+        ecosystem: "pursuit",
+        latestVersion,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
+    if (ecosystem === "dub") {
+      const res = await fetch(
+        `https://code.dlang.org/api/packages/${encodeURIComponent(packageName)}/info`,
+        { signal: controller.signal, headers },
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        versions?: Array<{ version?: string; license?: string; date?: string }>;
+      };
+      const versions: Record<string, PackageVersionMetadata> = {};
+      let latestVersion: string | undefined;
+      for (const entry of data.versions ?? []) {
+        if (!entry.version) continue;
+        latestVersion = entry.version;
+        versions[entry.version] = {
+          version: entry.version,
+          publishedAt: entry.date,
+          license: normalizeLicenseString(entry.license),
+        };
+      }
+      const meta: RegistryMetadata = {
+        name: packageName,
+        ecosystem: "dub",
+        latestVersion,
+        versions,
+      };
+      REGISTRY_CACHE.set(cacheKey, meta);
+      return meta;
+    }
+
     clearTimeout(timer);
     return null;
   } catch {

@@ -265,6 +265,9 @@ const loadLongtailGroup: EngineGroupLoader = async () =>
 const loadPhase6Group: EngineGroupLoader = async () =>
   Array.from((await import("./phase6.js")).PHASE6_ADAPTERS);
 
+const loadPhase7Group: EngineGroupLoader = async () =>
+  Array.from((await import("./phase7.js")).PHASE7_ADAPTERS);
+
 // Lightweight descriptors registered immediately (0 heavy module imports at CLI startup)
 const LAZY_DESCRIPTORS: Array<{
   meta: Omit<EngineAdapter, "createEngine">;
@@ -874,6 +877,164 @@ const LAZY_DESCRIPTORS: Array<{
       sbomPurlType: "npm",
       defaultCli: "npx",
       supportedClis: ["npx", "expo", "eas"],
+    },
+  },
+  // Phase 7 Remaining Languages & Compilers
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "nimble",
+      ecosystem: "nimble",
+      aliases: ["nim"],
+      purlTypes: ["nimble"],
+      manifests: ["*.nimble"],
+      lockfiles: ["nimble.lock"],
+      sbomPurlType: "nimble",
+      defaultCli: "nimble",
+      supportedClis: ["nimble"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "opam",
+      ecosystem: "opam",
+      aliases: ["ocaml", "dune"],
+      purlTypes: ["opam"],
+      manifests: ["*.opam", "dune-project"],
+      lockfiles: ["*.opam.locked"],
+      sbomPurlType: "opam",
+      defaultCli: "opam",
+      supportedClis: ["opam", "dune"],
+      injectRegistryEnv: (e, env) => {
+        env.OPAMREPO = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "dub",
+      ecosystem: "dub",
+      aliases: ["d", "dlang"],
+      purlTypes: ["dub"],
+      manifests: ["dub.json", "dub.sdl"],
+      lockfiles: ["dub.selections.json"],
+      sbomPurlType: "dub",
+      defaultCli: "dub",
+      supportedClis: ["dub"],
+      injectRegistryEnv: (e, env) => {
+        env.DUB_REGISTRY = e.url;
+      },
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "shards",
+      ecosystem: "shards",
+      aliases: ["crystal", "shardbox"],
+      purlTypes: ["shards"],
+      manifests: ["shard.yml"],
+      lockfiles: ["shard.lock"],
+      sbomPurlType: "shards",
+      defaultCli: "shards",
+      supportedClis: ["shards"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "haxelib",
+      ecosystem: "haxelib",
+      aliases: ["haxe"],
+      purlTypes: ["haxelib"],
+      manifests: ["haxelib.json"],
+      lockfiles: [".haxelib"],
+      sbomPurlType: "haxelib",
+      defaultCli: "haxelib",
+      supportedClis: ["haxelib"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "fpm",
+      ecosystem: "fpm",
+      aliases: ["fortran"],
+      purlTypes: ["fpm"],
+      manifests: ["fpm.toml"],
+      lockfiles: ["fpm.lock"],
+      sbomPurlType: "fpm",
+      defaultCli: "fpm",
+      supportedClis: ["fpm"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "zig",
+      ecosystem: "zig",
+      aliases: ["zon", "zigpkg"],
+      purlTypes: ["zig"],
+      manifests: ["build.zig.zon"],
+      lockfiles: [],
+      sbomPurlType: "zig",
+      defaultCli: "zig",
+      supportedClis: ["zig"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "clojars",
+      ecosystem: "clojars",
+      aliases: ["clojure", "lein", "edn"],
+      purlTypes: ["clojars"],
+      manifests: ["deps.edn", "project.clj"],
+      lockfiles: [],
+      osvEcosystem: "Maven",
+      sbomPurlType: "clojars",
+      defaultCli: "clojure",
+      supportedClis: ["clojure", "lein"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "elm",
+      ecosystem: "elm",
+      aliases: ["elm-lang"],
+      purlTypes: ["elm"],
+      manifests: ["elm.json"],
+      lockfiles: [],
+      sbomPurlType: "elm",
+      defaultCli: "elm",
+      supportedClis: ["elm"],
+    },
+  },
+  {
+    groupKey: "phase7",
+    loader: loadPhase7Group,
+    meta: {
+      id: "pursuit",
+      ecosystem: "pursuit",
+      aliases: ["spago", "purescript"],
+      purlTypes: ["pursuit", "spago"],
+      manifests: ["spago.yaml", "spago.dhall"],
+      lockfiles: ["spago.lock"],
+      sbomPurlType: "pursuit",
+      defaultCli: "spago",
+      supportedClis: ["spago"],
     },
   },
 ];
