@@ -493,7 +493,7 @@ MIT © [RitualDev Lab](https://ritualdev.in)
   "params": {
     "name": "poly_detect_workspace",
     "arguments": {
-      "cwd": "/path/to/workspace"
+      "workspaceDir": "/path/to/workspace"
     }
   }
 }
@@ -509,7 +509,7 @@ MIT © [RitualDev Lab](https://ritualdev.in)
   "params": {
     "name": "poly_resolve_package",
     "arguments": {
-      "spec": "npm:zod@^3.23.0"
+      "package": "npm:zod@^3.23.0"
     }
   }
 }
@@ -525,7 +525,7 @@ MIT © [RitualDev Lab](https://ritualdev.in)
   "params": {
     "name": "poly_audit_security",
     "arguments": {
-      "cwd": "/path/to/workspace"
+      "workspaceDir": "/path/to/workspace"
     }
   }
 }
@@ -541,13 +541,61 @@ MIT © [RitualDev Lab](https://ritualdev.in)
   "params": {
     "name": "poly_verify_lock",
     "arguments": {
-      "cwd": "/path/to/workspace"
+      "workspaceDir": "/path/to/workspace"
     }
   }
 }
 ```
 
 ---
+
+## 👥 Team & Contributors
+
+<table align="center">
+  <tr>
+    <td align="center" width="160">
+      <a href="https://github.com/divyanshujethi">
+        <img src="https://github.com/divyanshujethi.png" width="70" style="border-radius: 50%;" alt="divyanshujethi"/><br />
+        <sub><b>divyanshujethi</b></sub>
+      </a><br />
+      <sub>👑 Creator & Core Architecture</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/sakshi5925">
+        <img src="https://github.com/sakshi5925.png" width="70" style="border-radius: 50%;" alt="sakshi5925"/><br />
+        <sub><b>sakshi5925</b></sub>
+      </a><br />
+      <sub>🛡️ Core Maintainer (PR #15)</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/Ritual-Dev-Git">
+        <img src="https://github.com/Ritual-Dev-Git.png" width="70" style="border-radius: 50%;" alt="Ritual-Dev-Git"/><br />
+        <sub><b>Ritual-Dev-Git</b></sub>
+      </a><br />
+      <sub>⚙️ Polyglot Engines (PR #3–#9)</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/s1reyash">
+        <img src="https://github.com/s1reyash.png" width="70" style="border-radius: 50%;" alt="s1reyash"/><br />
+        <sub><b>s1reyash</b></sub>
+      </a><br />
+      <sub>📖 poly-mcp JSON-RPC Docs (PR #16)</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/gungunagarwal19">
+        <img src="https://github.com/gungunagarwal19.png" width="70" style="border-radius: 50%;" alt="gungunagarwal19"/><br />
+        <sub><b>gungunagarwal19</b></sub>
+      </a><br />
+      <sub>🧪 doctor --json Tests (PR #17)</sub>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+
+[![poly Contributors](https://contrib.rocks/image?repo=RitualDev-Lab/poly)](https://github.com/RitualDev-Lab/poly/graphs/contributors)
+
+</div>
 
 ---
 
