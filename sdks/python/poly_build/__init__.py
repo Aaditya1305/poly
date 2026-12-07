@@ -1,8 +1,8 @@
 """
-poly-build: The Universal Polyglot CLI Package & Dependency Orchestrator for Node.js, Python, Rust, and Go.
+poly-build: The Universal Polyglot CLI Package & Dependency Orchestrator across 60 ecosystems.
 """
 
 from .cli import get_binary_path, main
 
-__version__ = "0.6.2"
+__version__ = "0.7.0"
 __all__ = ["get_binary_path", "main", "__version__"]

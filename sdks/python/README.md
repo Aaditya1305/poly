@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/poly-build.svg)](https://pypi.org/project/poly-build/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-The Universal Polyglot CLI Package & Dependency Orchestrator for Node.js, Python, Rust, and Go.
+The Universal Polyglot CLI Package & Dependency Orchestrator across **60 built-in ecosystems** (Node.js, Python, Rust, Go, Zig, JVM/Google Maven/JitPack, Clojars, Docker/OCI, Terraform/OpenTofu, Helm, Nix, Bazel BCR, Guix, Homebrew, APT & more).
 
 ## 🚀 Installation
 
@@ -32,7 +32,7 @@ poly init
 # Scan workspace and generate lockfile
 poly scan
 
-# Install dependencies across all ecosystems (npm, PyPI, Cargo, Go)
+# Install dependencies across all 60 ecosystems (npm, PyPI, Cargo, Go, Zig, Docker, Terraform, etc.)
 poly install
 
 # Audit all dependencies for known CVEs
