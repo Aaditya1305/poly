@@ -68,6 +68,16 @@ test("SARIF Generator - Exports valid OASIS SARIF v2.1.0 log", () => {
   assert.equal(sarif.runs[0].results.length, 1);
   assert.equal(sarif.runs[0].results[0].ruleId, "GHSA-test-1234");
   assert.equal(sarif.runs[0].results[0].level, "error");
+  const [rule] = sarif.runs[0].tool.driver.rules;
+  assert.equal(rule.helpUri, "https://osv.dev/GHSA-test-1234");
+  assert.match(rule.help.markdown, /Upgrade to version `0\.21\.2`\./);
+  assert.ok(rule.help.markdown.includes("](<https://osv.dev/GHSA-test-1234>)"));
+
+  mockReport.findings[0].referenceUrl = "./local-advisory";
+  mockReport.findings[0].fixedVersion = undefined;
+  const [fallback] = JSON.parse(generateSarifReport(mockReport)).runs[0].tool.driver.rules;
+  assert.equal(fallback.helpUri, "https://osv.dev/vulnerability/GHSA-test-1234");
+  assert.match(fallback.help.markdown, /Review the advisory for remediation instructions\./);
 });
 
 test("License Auditor - Returns UNKNOWN when metadata unavailable and Permissive when resolved", () => {
