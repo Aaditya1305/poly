@@ -62,7 +62,7 @@ npx -y @ritualdev-lab/poly run dev
 
 ---
 
-## Why AI Agents & Security Teams Use `poly`
+## Features: Why AI Agents & Security Teams Use `poly`
 
 Autonomous coding agents (**Claude Code, Cursor, Windsurf, Devin, Codex**) waste context reading verbose progress bars, guess subfolder test/dev commands in polyglot repos, and run dangerous install hooks. `poly` acts as a thin, zero-dependency orchestration & security boundary above native tools (`uv`, `pnpm`, `bun`, `cargo`, `go`):
 
@@ -70,7 +70,7 @@ Autonomous coding agents (**Claude Code, Cursor, Windsurf, Devin, Codex**) waste
 2. **24-Hour Quarantine Cooldown & Pre-Install Sandbox**: Automatically halts releases published `<24h` ago (rolling back to mature releases or blocking with `QUARANTINE_VIOLATION`), inspects npm `postinstall`, PyPI `sdist` (`setup.py`), Cargo `build.rs`, and RubyGems extensions pre-install, and enforces license denylists (`GPL`, `AGPL`, `SSPL`).
 3. **Incremental Cross-Stack Task Graph (`poly run`) & `poly.lock`**: Computes SHA-256 composite lockfiles across languages and replays unchanged TypeScript/Python/Rust/Go tasks in milliseconds locally or via [`poly-cloud-api`](https://github.com/RitualDev-Lab/poly-cloud-api).
 
-### Why Poly vs Turborepo, Nx, & Bazel?
+## Comparison: Poly vs Turborepo, Nx, & Bazel
 
 | Capability                                             |     Poly (`@ritualdev-lab/poly`)     |    Turborepo     |          Nx          |          Bazel          |
 | :----------------------------------------------------- | :----------------------------------: | :--------------: | :------------------: | :---------------------: |
@@ -145,7 +145,7 @@ Or use [RitualDev-Lab/setup-poly](https://github.com/marketplace/actions/setup-p
 
 ---
 
-## Core AI Agent, Firewall & Workspace Workflows
+## Configuration & Workspace Workflows (`poly.toml`)
 
 See [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md) for all commands (`add`, `remove`, `outdated`, `upgrade`, `docker`, `attest`, `cache`, `login`, `completion`, `mcp` JSON-RPC examples).
 
