@@ -94,6 +94,7 @@ export const POLY_COMMANDS: CommandDefinition[] = [
     name: "mcp",
     description: "Start stdio MCP server or 1-click install for Claude Desktop, Cursor, Windsurf",
   },
+  { name: "setup-mcp", description: "Configure the Poly MCP server across supported editors" },
   {
     name: "init",
     description: "Initialize workspace or generate AI agent guidelines (.cursorrules, CLAUDE.md)",
@@ -127,6 +128,7 @@ export const POLY_FLAGS = [
   "--check",
   "--fail-on",
   "--format",
+  "--client",
   "--json",
   "--output",
   "-o",
@@ -149,6 +151,13 @@ export const POLY_FLAGS = [
   "-v",
   "--version",
 ];
+
+const SUBCOMMANDS = {
+  agent: ["add", "install", "sync", "audit", "info", "status"],
+  firewall: ["check"],
+  sandbox: ["check"],
+  "setup-mcp": ["--client"],
+};
 
 /**
  * Resolves dynamic completions based on workspace context (tasks, members, etc.)
@@ -205,6 +214,14 @@ export function resolveDynamicCompletions(type: string, cwd: string = process.cw
 function generateBashCompletion(): string {
   const cmdNames = POLY_COMMANDS.flatMap((c) => [c.name, ...(c.aliases || [])]).join(" ");
   const flagNames = POLY_FLAGS.join(" ");
+  const subcommands = Object.entries(SUBCOMMANDS)
+    .map(
+      ([name, options]) => `        ${name})
+            COMPREPLY=( $(compgen -W "${options.join(" ")}" -- "$cur") )
+            return 0
+            ;;`,
+    )
+    .join("\n");
 
   return `#!/usr/bin/env bash
 # ⚡ Poly Bash Tab Completion
@@ -226,6 +243,7 @@ _poly_completions() {
     fi
 
     case "$prev" in
+${subcommands}
         completion)
             COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "$cur") )
             return 0
@@ -278,6 +296,13 @@ function generateZshCompletion(): string {
   const zshEntries = POLY_COMMANDS.map(
     (c) => `        '${c.name}:${c.description.replace(/'/g, "")}'`,
   ).join("\n");
+  const subcommands = Object.entries(SUBCOMMANDS)
+    .map(
+      ([name, options]) => `                ${name})
+                    _values '${name} option' ${options.map((option) => `'${option}'`).join(" ")}
+                    ;;`,
+    )
+    .join("\n");
 
   return `#compdef poly
 # ⚡ Poly Zsh Tab Completion
@@ -300,6 +325,7 @@ ${zshEntries}
             ;;
         args)
             case $words[2] in
+${subcommands}
                 completion)
                     _values 'shell' bash zsh fish powershell
                     ;;
@@ -342,6 +368,13 @@ function generateFishCompletion(): string {
       ? `complete -c poly -l ${flag.slice(2)}`
       : `complete -c poly -s ${flag.slice(1)}`,
   ).join("\n");
+  const subcommands = Object.entries(SUBCOMMANDS)
+    .filter(([name]) => name !== "setup-mcp")
+    .map(
+      ([name, options]) =>
+        `complete -c poly -n "__fish_seen_subcommand_from ${name}" -a "${options.join(" ")}"`,
+    )
+    .join("\n");
 
   return `# ⚡ Poly Fish Tab Completion
 # Save to ~/.config/fish/completions/poly.fish
@@ -354,6 +387,7 @@ ${fishEntries}
 ${fishFlags}
 
 # Dynamic completions
+${subcommands}
 complete -c poly -n "__fish_seen_subcommand_from completion" -a "bash zsh fish powershell"
 complete -c poly -n "__fish_seen_subcommand_from which" -a "${engineRegistry.listEcosystems().join(" ")}"
 complete -c poly -n "__fish_seen_subcommand_from mcp" -a "install"
@@ -370,6 +404,15 @@ function generatePowerShellCompletion(): string {
     (c) =>
       `        [System.Management.Automation.CompletionResult]::new('${c.name}', '${c.name}', 'ParameterValue', '${c.description.replace(/'/g, "''")}')`,
   ).join(",\n");
+  const subcommands = Object.entries(SUBCOMMANDS)
+    .map(
+      ([name, options]) => `        "${name}" {
+            @(${options.map((option) => `"${option}"`).join(", ")}) |
+                Where-Object { $_ -like "$wordToComplete*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "${name} option") }
+        }`,
+    )
+    .join("\n");
 
   return `# ⚡ Poly PowerShell Tab Completion
 # Add to $PROFILE:
@@ -381,7 +424,7 @@ Register-ArgumentCompleter -Native -CommandName poly -ScriptBlock {
     $elements = $commandAst.CommandElements
     $commandCount = $elements.Count
 
-    if ($commandCount -le 2) {
+    if ($commandCount -lt 2 -or ($commandCount -eq 2 -and $cursorPosition -le $elements[1].Extent.EndOffset)) {
         $commands = @(
 ${psEntries}
         )
@@ -392,6 +435,7 @@ ${psEntries}
     $subCommand = $elements[1].Extent.Text.ToLower()
 
     switch ($subCommand) {
+${subcommands}
         "completion" {
             @("bash", "zsh", "fish", "powershell") |
                 Where-Object { $_ -like "$wordToComplete*" } |
