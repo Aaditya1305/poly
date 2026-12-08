@@ -156,5 +156,99 @@ test("PolyDoctor - System & Toolchain Diagnostics", async (t) => {
     fs.rmSync(driftDir, { recursive: true, force: true });
   });
 
+  await t.test("plans platform-aware toolchain fixes and auto-reconciles lock drift", async () => {
+    const fixDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-doctor-fix-"));
+    try {
+      fs.writeFileSync(path.join(fixDir, "poly.toml"), '[workspace]\nmembers = ["apps/*"]\n');
+      fs.mkdirSync(path.join(fixDir, "apps", "web"), { recursive: true });
+      fs.writeFileSync(
+        path.join(fixDir, "apps", "web", "package.json"),
+        JSON.stringify({ name: "web", version: "1.0.0" }),
+      );
+      // Write stale poly.lock to trigger workspace-lock-drift FAIL
+      fs.writeFileSync(path.join(fixDir, "poly.lock"), "stale-lockfile-content\n");
+
+      const plansWin = doctor.planFixes(
+        {
+          overallStatus: "WARN",
+          passedCount: 1,
+          warnCount: 3,
+          failCount: 1,
+          durationMs: 1,
+          checks: [
+            {
+              id: "toolchain-python-uv",
+              name: "Python Package Managers",
+              category: "Toolchain",
+              status: "WARN",
+              message: "uv missing",
+            },
+            {
+              id: "toolchain-rust-cargo",
+              name: "Rust & Cargo",
+              category: "Toolchain",
+              status: "WARN",
+              message: "cargo missing",
+            },
+            {
+              id: "toolchain-go",
+              name: "Go Compiler",
+              category: "Toolchain",
+              status: "WARN",
+              message: "go missing",
+            },
+            {
+              id: "build-compiler",
+              name: "C/C++ Compiler",
+              category: "BuildEnvironment",
+              status: "WARN",
+              message: "compiler missing",
+            },
+            {
+              id: "workspace-lock-drift",
+              name: "Composite Lockfile (poly.lock)",
+              category: "WorkspaceIntegrity",
+              status: "FAIL",
+              message: "Drift detected",
+            },
+          ],
+        },
+        fixDir,
+        "win32",
+      );
+
+      assert.equal(plansWin.length, 5);
+      assert.equal(plansWin.find((p) => p.checkId === "toolchain-rust-cargo")?.command, "winget");
+      assert.ok(
+        plansWin.find((p) => p.checkId === "toolchain-python-uv")?.manualHint?.includes("uv"),
+      );
+      assert.equal(plansWin.find((p) => p.checkId === "build-compiler")?.canAutoApply, false);
+
+      // Auto-fix poly.lock drift cleanly (skip external toolchain installs via promptFn)
+      const promptedIds: string[] = [];
+      const fixRes = await doctor.fix(fixDir, {
+        interactive: true,
+        promptFn: async (plan) => {
+          promptedIds.push(plan.checkId);
+          return plan.checkId === "workspace-lock-drift";
+        },
+        executor: () => true,
+      });
+
+      assert.ok(promptedIds.includes("workspace-lock-drift"));
+      assert.equal(
+        fixRes.results.find((r) => r.checkId === "workspace-lock-drift")?.action,
+        "fixed",
+      );
+
+      // Re-diagnosing should now pass lockfile integrity cleanly
+      const postReport = await doctor.diagnose(fixDir);
+      const lockAfter = postReport.checks.find((c) => c.id === "workspace-lock-drift");
+      assert.equal(lockAfter?.status, "OK");
+    } finally {
+      fs.rmSync(fixDir, { recursive: true, force: true });
+    }
+  });
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

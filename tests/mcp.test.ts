@@ -10,7 +10,9 @@ import {
   generateCursorRulesRoot,
   generateMcpConfig,
   installMcpConfig,
+  resolveMcpClientSelection,
   setupIdeIntegration,
+  setupMcpClients,
 } from "../src/mcp/config.js";
 import { handleToolCall } from "../src/mcp/handlers.js";
 import { POLY_MCP_RESOURCES, handleResourceRead } from "../src/mcp/resources.js";
@@ -319,6 +321,69 @@ test("IDE Extensions & AI Agent Configuration Generator", async (t) => {
     const windsurfData = JSON.parse(fs.readFileSync(customWindsurfPath, "utf-8"));
     assert.equal(windsurfData.mcpServers.poly.command, "poly");
   });
+
+  await t.test(
+    "setupMcpClients wires Claude Code, Cursor, Windsurf, Cline, Copilot, Codex, and Antigravity",
+    () => {
+      const setupDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-setup-mcp-"));
+      try {
+        const customPaths = {
+          claude_desktop: path.join(setupDir, "custom-claude-desktop.json"),
+          cursor_global: path.join(setupDir, "custom-cursor-global.json"),
+          windsurf_global: path.join(setupDir, "custom-windsurf-global.json"),
+          cline: path.join(setupDir, "cline_mcp_settings.json"),
+          codex: path.join(setupDir, "codex-config.toml"),
+          antigravity: path.join(setupDir, "antigravity-mcp.json"),
+        };
+
+        // Pre-seed Copilot .vscode/mcp.json and Codex config.toml to verify non-destructive merge
+        fs.mkdirSync(path.join(setupDir, ".vscode"), { recursive: true });
+        fs.writeFileSync(
+          path.join(setupDir, ".vscode", "mcp.json"),
+          JSON.stringify({ servers: { existing: { type: "stdio", command: "foo", args: [] } } }),
+          "utf-8",
+        );
+        fs.writeFileSync(
+          customPaths.codex,
+          'model = "o3"\n\n[mcp_servers.poly]\ncommand = "old"\n',
+          "utf-8",
+        );
+
+        const res = setupMcpClients(setupDir, { customPaths });
+        assert.equal(res.success, true);
+        assert.equal(res.targets.length, 10);
+
+        const claudeCodeJson = JSON.parse(
+          fs.readFileSync(path.join(setupDir, ".mcp.json"), "utf-8"),
+        );
+        assert.equal(claudeCodeJson.mcpServers.poly.command, "poly");
+
+        const copilotJson = JSON.parse(
+          fs.readFileSync(path.join(setupDir, ".vscode", "mcp.json"), "utf-8"),
+        );
+        assert.equal(copilotJson.servers.existing.command, "foo");
+        assert.equal(copilotJson.servers.poly.type, "stdio");
+        assert.equal(copilotJson.servers.poly.command, "poly");
+
+        const clineJson = JSON.parse(fs.readFileSync(customPaths.cline, "utf-8"));
+        assert.equal(clineJson.mcpServers.poly.command, "poly");
+
+        const antigravityJson = JSON.parse(fs.readFileSync(customPaths.antigravity, "utf-8"));
+        assert.equal(antigravityJson.mcpServers.poly.command, "poly");
+
+        const codexToml = fs.readFileSync(customPaths.codex, "utf-8");
+        assert.match(codexToml, /model = "o3"/);
+        assert.match(codexToml, /\[mcp_servers\.poly\]/);
+        assert.match(codexToml, /command = "poly"/);
+        assert.equal(codexToml.match(/\[mcp_servers\.poly\]/g)?.length, 1);
+
+        const subset = resolveMcpClientSelection("claude-code,copilot,codex,antigravity");
+        assert.deepEqual(subset, ["claude_code", "copilot", "codex", "antigravity"]);
+      } finally {
+        fs.rmSync(setupDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

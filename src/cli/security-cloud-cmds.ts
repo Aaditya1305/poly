@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { VulnerabilitySeverity } from "../compliance/index.js";
-import { type CliContext, VERSION } from "./helpers.js";
+import { type CliContext, VERSION, runMcpSetupCli } from "./helpers.js";
 
 export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean> {
   const { logError, logHeader, logSuccess } = await import("../ui/reporter.js");
@@ -402,35 +402,22 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
     }
 
     case "mcp": {
-      const { PolyMcpServer, generateMcpConfig, installMcpConfig } = await import(
-        "../mcp/index.js"
-      );
+      const { PolyMcpServer, generateMcpConfig } = await import("../mcp/index.js");
       const subCommand = positionalArgs[0]?.toLowerCase();
       const isInstall = subCommand === "install" || args.includes("install");
       const isConfig = args.includes("--config") || subCommand === "config";
       const isJsonOutput = isJson || formatRaw === "json";
 
       if (isInstall) {
-        const res = installMcpConfig(cwd);
-        if (isJsonOutput) {
-          console.log(JSON.stringify(res, null, 2));
-        } else {
-          logHeader("Auto-detecting and injecting Poly MCP server into AI coding agents...");
-          for (const target of res.targets) {
-            if (target.status === "created" || target.status === "updated") {
-              console.log(
-                `  \x1b[32m✔\x1b[0m \x1b[1m${target.displayName}\x1b[0m: Injected poly into \x1b[36m${target.path}\x1b[0m (${target.status})`,
-              );
-            } else if (target.error) {
-              console.log(
-                `  \x1b[33m▲\x1b[0m \x1b[1m${target.displayName}\x1b[0m: Skipped (${target.error})`,
-              );
-            }
-          }
-          logSuccess(
-            "Poly MCP server installed across detected AI coding agents (Claude Desktop, Cursor, Windsurf)!",
-          );
-        }
+        const clientFilter = getFlagVal("--client") ?? getFlagVal("--clients");
+        await runMcpSetupCli({
+          cwd,
+          clientFilter,
+          isJsonOutput,
+          headerMessage: "Auto-detecting and injecting Poly MCP server into AI coding agents...",
+          successMessage:
+            "Poly MCP server installed across AI coding agents (Claude Code/Desktop, Cursor, Windsurf, Cline, Copilot, Codex, Antigravity)!",
+        });
       } else if (isConfig) {
         console.log(JSON.stringify(generateMcpConfig(), null, 2));
       } else {

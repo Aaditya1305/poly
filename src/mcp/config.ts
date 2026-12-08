@@ -13,17 +13,32 @@ export interface McpClientConfig {
   >;
 }
 
+export type McpClientId =
+  | "claude_code"
+  | "claude_desktop"
+  | "cursor_workspace"
+  | "cursor_global"
+  | "windsurf_workspace"
+  | "windsurf_global"
+  | "cline"
+  | "copilot"
+  | "codex"
+  | "antigravity";
+
 export interface McpTargetInstallResult {
-  client:
-    | "claude_desktop"
-    | "cursor_workspace"
-    | "cursor_global"
-    | "windsurf_workspace"
-    | "windsurf_global";
+  client: McpClientId;
   displayName: string;
   path: string;
   status: "created" | "updated" | "skipped";
   error?: string;
+}
+
+export interface McpSetupOptions {
+  clients?: McpClientId[];
+  customClaudePath?: string;
+  customCursorPath?: string;
+  customWindsurfPath?: string;
+  customPaths?: Partial<Record<McpClientId, string>>;
 }
 
 /**
@@ -80,13 +95,55 @@ export function getWindsurfGlobalConfigPath(): string {
 }
 
 /**
- * Safely injects the poly MCP server configuration into a target JSON file.
- * Preserves all existing MCP servers and keys.
+ * Returns VS Code Cline extension MCP settings file path.
  */
-function injectPolyIntoConfigFile(
+export function getClineConfigPath(): string {
+  const home = os.homedir();
+  const rel = [
+    "User",
+    "globalStorage",
+    "saoudrizwan.claude-dev",
+    "settings",
+    "cline_mcp_settings.json",
+  ];
+  switch (process.platform) {
+    case "darwin":
+      return path.join(home, "Library", "Application Support", "Code", ...rel);
+    case "win32":
+      return path.join(
+        process.env.APPDATA || path.join(home, "AppData", "Roaming"),
+        "Code",
+        ...rel,
+      );
+    default:
+      return path.join(home, ".config", "Code", ...rel);
+  }
+}
+
+/**
+ * Returns OpenAI Codex CLI configuration path (`~/.codex/config.toml`).
+ */
+export function getCodexConfigPath(): string {
+  const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+  return path.join(codexHome, "config.toml");
+}
+
+/**
+ * Returns Google Antigravity global MCP configuration path (`~/.gemini/antigravity/mcp_config.json`).
+ */
+export function getAntigravityConfigPath(): string {
+  return path.join(os.homedir(), ".gemini", "antigravity", "mcp_config.json");
+}
+
+/**
+ * Safely injects the poly MCP server configuration into a JSON config file (`mcpServers` or VS Code `servers`).
+ * Preserves all existing servers and unrelated keys.
+ */
+function injectPolyIntoJsonConfig(
   filePath: string,
-  client: McpTargetInstallResult["client"],
+  client: McpClientId,
   displayName: string,
+  rootKey: "mcpServers" | "servers" = "mcpServers",
 ): McpTargetInstallResult {
   try {
     const dir = path.dirname(filePath);
@@ -102,20 +159,26 @@ function injectPolyIntoConfigFile(
         const raw = fs.readFileSync(filePath, "utf-8");
         existingData = JSON.parse(raw) as Record<string, unknown>;
       } catch {
-        // If file is corrupt or empty, initialize clean object
         existingData = {};
       }
     }
 
-    if (!existingData.mcpServers || typeof existingData.mcpServers !== "object") {
-      existingData.mcpServers = {};
+    if (!existingData[rootKey] || typeof existingData[rootKey] !== "object") {
+      existingData[rootKey] = {};
     }
 
-    const mcpServers = existingData.mcpServers as Record<string, unknown>;
-    mcpServers.poly = {
-      command: "poly",
-      args: ["mcp"],
-    };
+    const serversMap = existingData[rootKey] as Record<string, unknown>;
+    serversMap.poly =
+      rootKey === "servers"
+        ? {
+            type: "stdio",
+            command: "poly",
+            args: ["mcp"],
+          }
+        : {
+            command: "poly",
+            args: ["mcp"],
+          };
 
     fs.writeFileSync(filePath, `${JSON.stringify(existingData, null, 2)}\n`, "utf-8");
 
@@ -137,45 +200,212 @@ function injectPolyIntoConfigFile(
 }
 
 /**
- * Automatically detects Claude Desktop, Cursor, and Windsurf and injects Poly's MCP server.
+ * Safely injects `[mcp_servers.poly]` into OpenAI Codex CLI's `config.toml` while preserving existing TOML settings.
  */
-export function installMcpConfig(
-  workspaceDir: string = process.cwd(),
-  options?: {
-    customClaudePath?: string;
-    customCursorPath?: string;
-    customWindsurfPath?: string;
+function injectPolyIntoCodexToml(
+  filePath: string,
+  client: McpClientId,
+  displayName: string,
+): McpTargetInstallResult {
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+
+    const exists = fs.existsSync(filePath);
+    const existing = exists ? fs.readFileSync(filePath, "utf-8") : "";
+    const block = `[mcp_servers.poly]\ncommand = "poly"\nargs = ["mcp"]\n`;
+
+    let nextContent: string;
+    const sectionHeader = /^\[mcp_servers\.poly\]\r?\n?/m;
+    const match = sectionHeader.exec(existing);
+    if (match) {
+      const start = match.index;
+      const afterHeader = start + match[0].length;
+      const nextTableOffset = existing.slice(afterHeader).search(/^\[/m);
+      const end = nextTableOffset === -1 ? existing.length : afterHeader + nextTableOffset;
+      nextContent = `${existing.slice(0, start)}${block}${nextTableOffset === -1 ? "" : `\n${existing.slice(end).trimStart()}`}`;
+    } else if (!existing.trim()) {
+      nextContent = block;
+    } else {
+      nextContent = `${existing.trimEnd()}\n\n${block}`;
+    }
+
+    fs.writeFileSync(filePath, nextContent, "utf-8");
+    return {
+      client,
+      displayName,
+      path: filePath,
+      status: exists ? "updated" : "created",
+    };
+  } catch (err) {
+    return {
+      client,
+      displayName,
+      path: filePath,
+      status: "skipped",
+      error: (err as Error).message,
+    };
+  }
+}
+
+const LEGACY_MCP_CLIENTS: McpClientId[] = [
+  "claude_desktop",
+  "cursor_workspace",
+  "cursor_global",
+  "windsurf_workspace",
+  "windsurf_global",
+];
+
+const ALL_MCP_CLIENTS: McpClientId[] = [
+  "claude_code",
+  "claude_desktop",
+  "cursor_workspace",
+  "cursor_global",
+  "windsurf_workspace",
+  "windsurf_global",
+  "cline",
+  "copilot",
+  "codex",
+  "antigravity",
+];
+
+interface ClientDescriptor {
+  displayName: string;
+  resolvePath: (cwd: string, options?: McpSetupOptions) => string;
+  apply: (filePath: string) => McpTargetInstallResult;
+}
+
+const CLIENT_REGISTRY: Record<McpClientId, ClientDescriptor> = {
+  claude_code: {
+    displayName: "Claude Code (.mcp.json)",
+    resolvePath: (cwd, opts) => opts?.customPaths?.claude_code || path.join(cwd, ".mcp.json"),
+    apply: (p) => injectPolyIntoJsonConfig(p, "claude_code", "Claude Code (.mcp.json)"),
   },
+  claude_desktop: {
+    displayName: "Claude Desktop",
+    resolvePath: (_cwd, opts) =>
+      opts?.customPaths?.claude_desktop || opts?.customClaudePath || getClaudeDesktopConfigPath(),
+    apply: (p) => injectPolyIntoJsonConfig(p, "claude_desktop", "Claude Desktop"),
+  },
+  cursor_workspace: {
+    displayName: "Cursor (Workspace)",
+    resolvePath: (cwd, opts) =>
+      opts?.customPaths?.cursor_workspace || path.join(cwd, ".cursor", "mcp.json"),
+    apply: (p) => injectPolyIntoJsonConfig(p, "cursor_workspace", "Cursor (Workspace)"),
+  },
+  cursor_global: {
+    displayName: "Cursor (Global)",
+    resolvePath: (_cwd, opts) =>
+      opts?.customPaths?.cursor_global || opts?.customCursorPath || getCursorGlobalConfigPath(),
+    apply: (p) => injectPolyIntoJsonConfig(p, "cursor_global", "Cursor (Global)"),
+  },
+  windsurf_workspace: {
+    displayName: "Windsurf (Workspace)",
+    resolvePath: (cwd, opts) =>
+      opts?.customPaths?.windsurf_workspace || path.join(cwd, ".windsurf", "mcp.json"),
+    apply: (p) => injectPolyIntoJsonConfig(p, "windsurf_workspace", "Windsurf (Workspace)"),
+  },
+  windsurf_global: {
+    displayName: "Windsurf (Global)",
+    resolvePath: (_cwd, opts) =>
+      opts?.customPaths?.windsurf_global ||
+      opts?.customWindsurfPath ||
+      getWindsurfGlobalConfigPath(),
+    apply: (p) => injectPolyIntoJsonConfig(p, "windsurf_global", "Windsurf (Global)"),
+  },
+  cline: {
+    displayName: "Cline (VS Code)",
+    resolvePath: (_cwd, opts) => opts?.customPaths?.cline || getClineConfigPath(),
+    apply: (p) => injectPolyIntoJsonConfig(p, "cline", "Cline (VS Code)"),
+  },
+  copilot: {
+    displayName: "GitHub Copilot (.vscode/mcp.json)",
+    resolvePath: (cwd, opts) => opts?.customPaths?.copilot || path.join(cwd, ".vscode", "mcp.json"),
+    apply: (p) =>
+      injectPolyIntoJsonConfig(p, "copilot", "GitHub Copilot (.vscode/mcp.json)", "servers"),
+  },
+  codex: {
+    displayName: "OpenAI Codex (config.toml)",
+    resolvePath: (_cwd, opts) => opts?.customPaths?.codex || getCodexConfigPath(),
+    apply: (p) => injectPolyIntoCodexToml(p, "codex", "OpenAI Codex (config.toml)"),
+  },
+  antigravity: {
+    displayName: "Antigravity (mcp_config.json)",
+    resolvePath: (_cwd, opts) => opts?.customPaths?.antigravity || getAntigravityConfigPath(),
+    apply: (p) => injectPolyIntoJsonConfig(p, "antigravity", "Antigravity (mcp_config.json)"),
+  },
+};
+
+const CLIENT_ALIASES: Record<string, McpClientId[]> = {
+  claude: ["claude_code", "claude_desktop"],
+  "claude-code": ["claude_code"],
+  claude_code: ["claude_code"],
+  "claude-desktop": ["claude_desktop"],
+  claude_desktop: ["claude_desktop"],
+  cursor: ["cursor_workspace", "cursor_global"],
+  cursor_workspace: ["cursor_workspace"],
+  cursor_global: ["cursor_global"],
+  windsurf: ["windsurf_workspace", "windsurf_global"],
+  windsurf_workspace: ["windsurf_workspace"],
+  windsurf_global: ["windsurf_global"],
+  cline: ["cline"],
+  copilot: ["copilot"],
+  codex: ["codex"],
+  antigravity: ["antigravity"],
+};
+
+/**
+ * Resolves comma-separated client names or friendly aliases into canonical McpClientId entries.
+ */
+export function resolveMcpClientSelection(raw?: string): McpClientId[] | undefined {
+  if (!raw || raw.trim() === "" || raw.trim().toLowerCase() === "all") {
+    return undefined;
+  }
+  const selected = new Set<McpClientId>();
+  for (const part of raw.split(",")) {
+    const key = part.trim().toLowerCase();
+    const mapped = CLIENT_ALIASES[key];
+    if (mapped) {
+      for (const id of mapped) selected.add(id);
+    }
+  }
+  return selected.size > 0 ? Array.from(selected) : undefined;
+}
+
+/**
+ * Automatically detects and configures Poly's MCP server across Claude Code, Claude Desktop,
+ * Cursor, Windsurf, Cline, GitHub Copilot, OpenAI Codex, and Antigravity.
+ */
+export function setupMcpClients(
+  workspaceDir: string = process.cwd(),
+  options?: McpSetupOptions,
 ): { success: boolean; targets: McpTargetInstallResult[] } {
   const cwd = path.resolve(workspaceDir);
-  const results: McpTargetInstallResult[] = [];
-
-  // 1. Claude Desktop (Global)
-  const claudePath = options?.customClaudePath || getClaudeDesktopConfigPath();
-  results.push(injectPolyIntoConfigFile(claudePath, "claude_desktop", "Claude Desktop"));
-
-  // 2. Cursor (Workspace: .cursor/mcp.json)
-  const cursorWsPath = path.join(cwd, ".cursor", "mcp.json");
-  results.push(injectPolyIntoConfigFile(cursorWsPath, "cursor_workspace", "Cursor (Workspace)"));
-
-  // 3. Cursor (Global: ~/.cursor/mcp.json)
-  const cursorGlobalPath = options?.customCursorPath || getCursorGlobalConfigPath();
-  results.push(injectPolyIntoConfigFile(cursorGlobalPath, "cursor_global", "Cursor (Global)"));
-
-  // 4. Windsurf (Workspace: .windsurf/mcp.json)
-  const windsurfWsPath = path.join(cwd, ".windsurf", "mcp.json");
-  results.push(
-    injectPolyIntoConfigFile(windsurfWsPath, "windsurf_workspace", "Windsurf (Workspace)"),
-  );
-
-  // 5. Windsurf (Global: ~/.codeium/windsurf/mcp_config.json)
-  const windsurfGlobalPath = options?.customWindsurfPath || getWindsurfGlobalConfigPath();
-  results.push(
-    injectPolyIntoConfigFile(windsurfGlobalPath, "windsurf_global", "Windsurf (Global)"),
-  );
+  const selectedIds = options?.clients?.length ? options.clients : ALL_MCP_CLIENTS;
+  const results = selectedIds.map((id) => {
+    const desc = CLIENT_REGISTRY[id];
+    const targetPath = desc.resolvePath(cwd, options);
+    return desc.apply(targetPath);
+  });
 
   const hasSuccess = results.some((r) => r.status === "created" || r.status === "updated");
   return { success: hasSuccess, targets: results };
+}
+
+/**
+ * Backwards-compatible MCP installer targeting Claude Desktop, Cursor, and Windsurf by default
+ * (or filtered/extended via `options.clients`).
+ */
+export function installMcpConfig(
+  workspaceDir: string = process.cwd(),
+  options?: McpSetupOptions,
+): { success: boolean; targets: McpTargetInstallResult[] } {
+  return setupMcpClients(workspaceDir, {
+    ...options,
+    clients: options?.clients ?? LEGACY_MCP_CLIENTS,
+  });
 }
 
 /**

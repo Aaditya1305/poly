@@ -31,12 +31,13 @@ COMMANDS:
   logout              Remove stored poly-cloud-api authentication credentials
   whoami              Show active authenticated identity and Poly Cloud API server
   registry test       Verify reachability and latency of enterprise registry mirrors
-  doctor              Diagnose system health, toolchains, compilers, and network connectivity
+  doctor [--fix]      Diagnose toolchains/network health (--fix applies remediations & hints)
   docker              Generate multi-stage production Dockerfile, compose, and devcontainer
   attest <cmd>        Generate, sign, or verify SLSA v1.0 in-toto supply chain attestations
   policy              Evaluate corporate compliance policy (license whitelist & CVE thresholds)
-  mcp [install]       Start stdio MCP server or 1-click install for Claude Desktop, Cursor, Windsurf
-  init [--ide]        Initialize workspace or generate AI agent guidelines (.cursorrules, CLAUDE.md)
+  mcp [install]       Start stdio MCP server or inject config across AI coding agents
+  setup-mcp           Wire Claude Code, Cursor, Windsurf, Cline, Copilot, Codex & Antigravity
+  init [--ide|--mcp]  Initialize workspace, IDE directives, or MCP server configs
   completion <shell>  Generate native shell tab auto-completion (bash, zsh, fish, powershell)
   which <ecosystem>   Show active CLI binary for any of the 60 built-in ecosystems (npm, pypi, cargo, go, zig, clojars, docker, terraform, nix, homebrew, apt, ...)
 
@@ -119,6 +120,8 @@ const FLAG_NAMES_WITH_VALUES = new Set([
   "--branch",
   "-b",
   "--allow-scripts",
+  "--client",
+  "--clients",
 ]);
 
 export function parseCliContext(args: string[]): CliContext {
@@ -232,4 +235,39 @@ export async function handleCliError(err: unknown, ctx: CliContext): Promise<nev
   const { logError } = await import("../ui/reporter.js");
   logError((err as Error).message);
   process.exit(1);
+}
+
+/**
+ * Shared CLI handler for `poly setup-mcp`, `poly init --mcp`, and `poly mcp install`.
+ */
+export async function runMcpSetupCli(options: {
+  cwd: string;
+  clientFilter?: string;
+  isJsonOutput: boolean;
+  headerMessage: string;
+  successMessage: string;
+}): Promise<void> {
+  const { resolveMcpClientSelection, setupMcpClients } = await import("../mcp/index.js");
+  const { logHeader, logSuccess } = await import("../ui/reporter.js");
+  const clients = resolveMcpClientSelection(options.clientFilter);
+  const res = setupMcpClients(options.cwd, { clients });
+
+  if (options.isJsonOutput) {
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  logHeader(options.headerMessage);
+  for (const target of res.targets) {
+    if (target.status === "created" || target.status === "updated") {
+      console.log(
+        `  \x1b[32m✔\x1b[0m \x1b[1m${target.displayName}\x1b[0m: ${target.status} \x1b[36m${target.path}\x1b[0m`,
+      );
+    } else if (target.error) {
+      console.log(
+        `  \x1b[33m▲\x1b[0m \x1b[1m${target.displayName}\x1b[0m: skipped (${target.error})`,
+      );
+    }
+  }
+  logSuccess(options.successMessage);
 }

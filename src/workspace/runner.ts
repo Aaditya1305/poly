@@ -1,8 +1,18 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  type CacheStorageAdapter,
+  PolyCacheManager,
+  computeMemberSourceHash,
+  computeTaskCacheKey,
+} from "../cache/index.js";
 import { engineRegistry } from "../engines/registry.js";
-import { type AffectedResult, resolveAffectedMembers } from "./affected.js";
+import {
+  type AffectedResult,
+  buildWorkspaceDependencyGraph,
+  resolveAffectedMembers,
+} from "./affected.js";
 import { type ResolvedMember, loadWorkspaceConfig, resolveWorkspaceMembers } from "./config.js";
 
 export const DEV_COLORS = [
@@ -20,6 +30,10 @@ export interface TaskRunResult {
   member: string;
   command: string;
   exitCode: number;
+  cached?: boolean;
+  cacheKey?: string;
+  durationMs?: number;
+  storageBackend?: "local" | "s3" | "r2" | "remote";
 }
 
 export interface ActiveDevProcess {
@@ -43,6 +57,9 @@ export interface TaskRunOptions {
   affected?: boolean;
   base?: string;
   changedFiles?: string[];
+  cache?: boolean;
+  cacheAdapter?: CacheStorageAdapter;
+  outputs?: string[];
 }
 
 export interface DevTargetOptions {
@@ -297,7 +314,7 @@ export class WorkspaceRunner {
   }
 
   /**
-   * Runs an orchestrated script or command across workspace members.
+   * Runs an orchestrated script or command across workspace members with incremental task caching.
    */
   async runTask(
     workspaceDir: string,
@@ -305,7 +322,8 @@ export class WorkspaceRunner {
     options?: TaskRunOptions,
   ): Promise<TaskRunResult[]> {
     const config = loadWorkspaceConfig(workspaceDir);
-    let members = resolveWorkspaceMembers(workspaceDir);
+    const allMembers = resolveWorkspaceMembers(workspaceDir);
+    let members = allMembers;
     let affectedInfo: AffectedResult | undefined;
 
     if (options?.affected) {
@@ -341,54 +359,190 @@ export class WorkspaceRunner {
       members = affectedInfo.affectedMembers;
     }
 
-    // 1. Check for configured task in poly.toml ([scripts] or [tasks])
+    // Resolve normalized execution targets (configured parallel group or all matching members)
+    const targets: Array<{
+      member: ResolvedMember;
+      label: string;
+      effectiveTask: string;
+      cmd: string;
+      args: string[];
+    }> = [];
+
     const taskDef = config?.scripts?.[taskName] || config?.tasks?.[taskName];
     if (taskDef && typeof taskDef === "object" && taskDef.parallel) {
-      const promises: Promise<TaskRunResult>[] = [];
-      const parallelTargets = taskDef.parallel;
-      const maxLabelLen = Math.max(...parallelTargets.map((t) => t.split(":")[0].length), 6);
-
-      parallelTargets.forEach((target, idx) => {
+      for (const target of taskDef.parallel) {
         const [targetService, subCmd] = target.split(":");
         const member = findMatchingMember(members, targetService);
-        if (member) {
-          if (options?.filter && !member.relativeDir.includes(options.filter)) {
-            return;
-          }
-          const color = DEV_COLORS[idx % DEV_COLORS.length];
-          const [cmd, args] = this.resolveScriptCommand(
-            member.context.ecosystem,
-            subCmd ?? taskName,
-          );
-          promises.push(
-            this.executeStreaming(member.absoluteDir, targetService, cmd, args, color, maxLabelLen),
-          );
-        }
+        if (!member) continue;
+        if (options?.filter && !member.relativeDir.includes(options.filter)) continue;
+        const effectiveTask = subCmd ?? taskName;
+        const [cmd, args] = this.resolveScriptCommand(member.context.ecosystem, effectiveTask);
+        targets.push({ member, label: targetService, effectiveTask, cmd, args });
+      }
+    } else {
+      const filter = options?.filter;
+      const matchingMembers = filter
+        ? members.filter((m) => m.relativeDir.includes(filter))
+        : members;
+
+      if (matchingMembers.length === 0) {
+        if (options?.affected) return [];
+        throw new Error(`No workspace members matched filter '${options?.filter ?? ""}'.`);
+      }
+
+      for (const m of matchingMembers) {
+        const [cmd, args] = this.resolveScriptCommand(m.context.ecosystem, taskName);
+        targets.push({ member: m, label: m.relativeDir, effectiveTask: taskName, cmd, args });
+      }
+    }
+
+    if (targets.length === 0) {
+      return [];
+    }
+
+    const useCache = options?.cache !== false;
+    const cacheManager = useCache
+      ? new PolyCacheManager(options?.cacheAdapter, { autoRemote: !options?.cacheAdapter })
+      : undefined;
+
+    const depGraph = useCache ? buildWorkspaceDependencyGraph(workspaceDir, allMembers) : undefined;
+    const childSubdirs = new Set(
+      allMembers.filter((m) => m.relativeDir !== ".").map((m) => m.relativeDir),
+    );
+    const memberHashes = new Map<string, string>();
+    if (useCache) {
+      for (const m of allMembers) {
+        memberHashes.set(
+          m.relativeDir,
+          computeMemberSourceHash(m.absoluteDir, {
+            excludeSubdirs: m.relativeDir === "." ? childSubdirs : undefined,
+          }),
+        );
+      }
+    }
+
+    const maxLabelLen = Math.max(...targets.map((t) => t.label.length), 6);
+
+    const promises = targets.map(async (target, idx) => {
+      const color = DEV_COLORS[idx % DEV_COLORS.length];
+      const commandStr = `${target.cmd} ${target.args.join(" ")}`.trim();
+
+      if (!cacheManager) {
+        const res = await this.executeStreaming(
+          target.member.absoluteDir,
+          target.label,
+          target.cmd,
+          target.args,
+          color,
+          maxLabelLen,
+          undefined,
+          options?.silent,
+        );
+        return { ...res, cached: false };
+      }
+
+      const taskKey = computeTaskCacheKey({
+        workspaceDir,
+        memberRelativeDir: target.member.relativeDir,
+        memberAbsoluteDir: target.member.absoluteDir,
+        ecosystem: target.member.context.ecosystem,
+        taskName: target.effectiveTask,
+        command: commandStr,
+        depGraph,
+        memberHashes,
+        excludeSubdirs: target.member.relativeDir === "." ? childSubdirs : undefined,
       });
 
-      return Promise.all(promises);
-    }
+      const restoreStart = performance.now();
+      try {
+        const cached = await cacheManager.restoreTaskOutputs({
+          key: taskKey,
+          memberDir: target.member.absoluteDir,
+        });
+        if (cached.hit && cached.meta) {
+          const elapsed = Math.round(performance.now() - restoreStart);
+          if (!options?.silent) {
+            const prefix = `${color}[${target.label.padEnd(maxLabelLen)}]\x1b[0m `;
+            console.log(
+              `${prefix}\x1b[32m⚡ CACHE HIT\x1b[0m (${cached.result.storageBackend}, ${elapsed}ms)`,
+            );
+            this.replayOutputLines(prefix, cached.meta.stdout, false);
+            this.replayOutputLines(prefix, cached.meta.stderr, true);
+          }
+          return {
+            member: target.label,
+            command: commandStr,
+            exitCode: cached.meta.exitCode,
+            cached: true,
+            cacheKey: taskKey,
+            durationMs: elapsed,
+            storageBackend: cached.result.storageBackend,
+          };
+        }
+      } catch {
+        // Cache restore errors gracefully fall through to live execution
+      }
 
-    // 2. Fallback: Run task on all matching workspace members
-    const filter = options?.filter;
-    const matchingMembers = filter
-      ? members.filter((m) => m.relativeDir.includes(filter))
-      : members;
+      const execStart = performance.now();
+      const captured = await this.executeStreaming(
+        target.member.absoluteDir,
+        target.label,
+        target.cmd,
+        target.args,
+        color,
+        maxLabelLen,
+        undefined,
+        options?.silent,
+      );
+      const execMs = Math.round(performance.now() - execStart);
 
-    if (matchingMembers.length === 0) {
-      if (options?.affected) return [];
-      throw new Error(`No workspace members matched filter '${options?.filter ?? ""}'.`);
-    }
+      let savedBackend: TaskRunResult["storageBackend"] | undefined;
+      if (captured.exitCode === 0) {
+        try {
+          const saveRes = await cacheManager.saveTaskOutputs({
+            key: taskKey,
+            memberDir: target.member.absoluteDir,
+            memberLabel: target.label,
+            taskName: target.effectiveTask,
+            command: commandStr,
+            exitCode: captured.exitCode,
+            stdout: captured.stdout,
+            stderr: captured.stderr,
+            durationMs: execMs,
+            customOutputs: options?.outputs,
+          });
+          if (saveRes.hit) {
+            savedBackend = saveRes.storageBackend;
+          }
+        } catch {
+          // Cache upload/save failures must not fail a successful build/task
+        }
+      }
 
-    const maxLabelLen = Math.max(...matchingMembers.map((m) => m.relativeDir.length), 6);
-
-    const promises = matchingMembers.map((m, idx) => {
-      const color = DEV_COLORS[idx % DEV_COLORS.length];
-      const [cmd, args] = this.resolveScriptCommand(m.context.ecosystem, taskName);
-      return this.executeStreaming(m.absoluteDir, m.relativeDir, cmd, args, color, maxLabelLen);
+      return {
+        member: captured.member,
+        command: captured.command,
+        exitCode: captured.exitCode,
+        cached: false,
+        cacheKey: taskKey,
+        durationMs: execMs,
+        storageBackend: savedBackend,
+      };
     });
 
     return Promise.all(promises);
+  }
+
+  private replayOutputLines(prefix: string, content: string, isErr: boolean): void {
+    if (!content) return;
+    for (const line of content.split("\n")) {
+      if (!line.trim()) continue;
+      if (isErr) {
+        console.error(`${prefix}\x1b[31m${line}\x1b[0m`);
+      } else {
+        console.log(`${prefix}${line}`);
+      }
+    }
   }
 
   private executeStreaming(
@@ -399,7 +553,8 @@ export class WorkspaceRunner {
     color: string,
     maxLabelLen = 6,
     session?: DevMatrixSession,
-  ): Promise<TaskRunResult> {
+    silent = false,
+  ): Promise<TaskRunResult & { stdout: string; stderr: string }> {
     return new Promise((resolve) => {
       const child = spawn(cmd, args, {
         cwd,
@@ -418,21 +573,29 @@ export class WorkspaceRunner {
 
       const paddedLabel = label.padEnd(maxLabelLen);
       const prefix = `${color}[${paddedLabel}]\x1b[0m `;
+      let stdoutBuf = "";
+      let stderrBuf = "";
 
       child.stdout.on("data", (chunk) => {
-        const lines = chunk.toString().split("\n");
-        for (const line of lines) {
-          if (line.trim()) {
-            console.log(`${prefix}${line}`);
+        const text = chunk.toString();
+        stdoutBuf += text;
+        if (!silent) {
+          for (const line of text.split("\n")) {
+            if (line.trim()) {
+              console.log(`${prefix}${line}`);
+            }
           }
         }
       });
 
       child.stderr.on("data", (chunk) => {
-        const lines = chunk.toString().split("\n");
-        for (const line of lines) {
-          if (line.trim()) {
-            console.error(`${prefix}\x1b[31m${line}\x1b[0m`);
+        const text = chunk.toString();
+        stderrBuf += text;
+        if (!silent) {
+          for (const line of text.split("\n")) {
+            if (line.trim()) {
+              console.error(`${prefix}\x1b[31m${line}\x1b[0m`);
+            }
           }
         }
       });
@@ -442,15 +605,22 @@ export class WorkspaceRunner {
           member: label,
           command: `${cmd} ${args.join(" ")}`,
           exitCode: code ?? 0,
+          stdout: stdoutBuf,
+          stderr: stderrBuf,
         });
       });
 
       child.on("error", (err) => {
-        console.error(`${prefix}\x1b[31mFailed to start process: ${err.message}\x1b[0m`);
+        stderrBuf += err.message;
+        if (!silent) {
+          console.error(`${prefix}\x1b[31mFailed to start process: ${err.message}\x1b[0m`);
+        }
         resolve({
           member: label,
           command: `${cmd} ${args.join(" ")}`,
           exitCode: 1,
+          stdout: stdoutBuf,
+          stderr: stderrBuf,
         });
       });
     });

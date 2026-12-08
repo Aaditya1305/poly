@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { SupportedShell } from "../completion/index.js";
-import type { CliContext } from "./helpers.js";
+import { type CliContext, runMcpSetupCli } from "./helpers.js";
 
 export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
   const { logError, logHeader, logSuccess } = await import("../ui/reporter.js");
@@ -23,6 +23,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
     tokenVal,
     workspaceVal,
     branchVal,
+    getFlagVal,
   } = ctx;
 
   switch (command) {
@@ -65,6 +66,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
         return true;
       }
 
+      const useCache = !args.includes("--no-cache");
       const isJsonOutput = isJson || formatRaw === "json" || isAgent;
       if (!isJsonOutput && !isSilent) {
         logHeader(`Running task '${taskName}' across workspace members...`);
@@ -74,10 +76,11 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
         silent: isSilent || isJsonOutput,
         affected: isAffected,
         base: baseRef,
+        cache: useCache,
       });
 
       if (results.length === 0 && isAffected) {
-        if (isAgent || isJson) {
+        if (isJsonOutput) {
           console.log(
             JSON.stringify(
               {
@@ -85,6 +88,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
                 task: taskName,
                 affected: true,
                 executed: 0,
+                cachedHits: 0,
                 message: "No affected workspace members detected. 0 tasks executed.",
               },
               null,
@@ -98,18 +102,45 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
       }
 
       const failed = results.filter((r) => r.exitCode !== 0);
+      const cachedHits = results.filter((r) => r.cached).length;
+      if (isJsonOutput) {
+        console.log(
+          JSON.stringify(
+            {
+              status: failed.length === 0 ? "success" : "error",
+              task: taskName,
+              affected: isAffected,
+              cacheEnabled: useCache,
+              totalTargets: results.length,
+              cachedHits,
+              executed: results.length - cachedHits,
+              results,
+            },
+            null,
+            2,
+          ),
+        );
+        if (failed.length > 0) process.exit(1);
+        return true;
+      }
+
       if (failed.length > 0) {
         logError(
           `Task '${taskName}' failed in ${failed.length} member(s): ${failed.map((f) => f.member).join(", ")}`,
         );
         process.exit(1);
       } else {
-        logSuccess(`Task '${taskName}' completed successfully across all targets.`);
+        const cacheSummary =
+          cachedHits > 0
+            ? ` (${cachedHits} cached replay, ${results.length - cachedHits} executed)`
+            : "";
+        logSuccess(`Task '${taskName}' completed successfully across all targets${cacheSummary}.`);
       }
       return true;
     }
 
     case "test": {
+      const useCache = !args.includes("--no-cache");
       const isJsonOutput = isJson || formatRaw === "json";
       if (!isJsonOutput && !isSilent) {
         logHeader("Running test suites across workspace members...");
@@ -121,6 +152,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
         silent: isSilent || isJsonOutput,
         affected: isAffected,
         base: baseRef,
+        cache: useCache,
       });
 
       if (results.length === 0 && isAffected) {
@@ -441,9 +473,45 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
     }
 
     case "doctor": {
-      logHeader("Diagnosing system health, toolchains, and workspace integrity...");
+      const isFix = args.includes("--fix");
+      const isYes = args.includes("--yes") || args.includes("-y");
+      const isDryRun = args.includes("--dry-run");
+      if (!isJson) {
+        logHeader("Diagnosing system health, toolchains, and workspace integrity...");
+      }
       const { PolyDoctor } = await import("../doctor/index.js");
       const doctor = new PolyDoctor();
+
+      if (isFix) {
+        const fixReport = await doctor.fix(cwd, {
+          yes: isYes,
+          dryRun: isDryRun,
+          interactive: Boolean(process.stdin.isTTY) && !isJson && !isAgent,
+        });
+
+        if (isJson) {
+          console.log(JSON.stringify(fixReport, null, 2));
+        } else {
+          if (fixReport.results.length === 0) {
+            logSuccess("No missing toolchains or workspace issues require fixing.");
+          } else {
+            for (const r of fixReport.results) {
+              const mark =
+                r.action === "fixed"
+                  ? "\x1b[32m✔\x1b[0m"
+                  : r.action === "failed"
+                    ? "\x1b[31m✖\x1b[0m"
+                    : "\x1b[33m▲\x1b[0m";
+              console.log(`  ${mark} \x1b[1m${r.name}\x1b[0m [${r.action}]: ${r.message}`);
+            }
+            console.log(
+              `\nDoctor Fix Summary: \x1b[32m${fixReport.fixedCount} fixed\x1b[0m, \x1b[33m${fixReport.manualCount} manual install hint(s)\x1b[0m`,
+            );
+          }
+        }
+        return true;
+      }
+
       const report = await doctor.diagnose(cwd);
 
       if (isJson) {
@@ -497,10 +565,33 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
       return true;
     }
 
+    case "setup-mcp": {
+      const isJsonOutput = isJson || formatRaw === "json" || isAgent;
+      const clientFilter = getFlagVal("--client") ?? getFlagVal("--clients") ?? positionalArgs[0];
+      await runMcpSetupCli({
+        cwd,
+        clientFilter,
+        isJsonOutput,
+        headerMessage: "Wiring Poly MCP server across AI coding agents...",
+        successMessage: "Poly MCP server wired for detected AI editors and CLI agents!",
+      });
+      return true;
+    }
+
     case "init": {
       const isIde = args.includes("--ide");
-      const isJsonOutput = isJson || formatRaw === "json";
-      if (isIde) {
+      const isMcp = args.includes("--mcp");
+      const isJsonOutput = isJson || formatRaw === "json" || isAgent;
+      if (isMcp) {
+        const clientFilter = getFlagVal("--client") ?? getFlagVal("--clients") ?? positionalArgs[0];
+        await runMcpSetupCli({
+          cwd,
+          clientFilter,
+          isJsonOutput,
+          headerMessage: "Configuring Poly MCP server across AI coding agents...",
+          successMessage: "Poly MCP integration configured!",
+        });
+      } else if (isIde) {
         const { setupIdeIntegration } = await import("../mcp/index.js");
         const target = (positionalArgs[0]?.toLowerCase() || "all") as "cursor" | "claude" | "all";
         const res = setupIdeIntegration(cwd, target);
