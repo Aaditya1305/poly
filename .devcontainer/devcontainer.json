@@ -1,0 +1,24 @@
+{
+  "name": "Poly Playground (Next.js + FastAPI + Rust)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    },
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "latest"
+    }
+  },
+  "postCreateCommand": "npm ci && npm run build && npm link && cd examples/polyglot-playground && poly doctor",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "RitualDev-Lab.vscode-poly",
+        "biomejs.biome",
+        "rust-lang.rust-analyzer",
+        "ms-python.python"
+      ]
+    }
+  },
+  "forwardPorts": [3000, 8000]
+}

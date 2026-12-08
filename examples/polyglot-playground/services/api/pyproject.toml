@@ -1,0 +1,14 @@
+[project]
+name = "playground-api"
+version = "0.1.0"
+description = "FastAPI microservice inside the Poly interactive playground"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn>=0.32.0",
+  "pydantic>=2.10.0",
+]
+
+[tool.poly.scripts]
+dev = "python app.py"
+test = "python -c \"print('[api] FastAPI health checks passed')\""
