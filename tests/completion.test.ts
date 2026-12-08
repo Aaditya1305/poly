@@ -136,6 +136,29 @@ test("Shell Auto-Completion - Script Generation", async (t) => {
     assert.ok(script.includes("complete -c poly"));
   });
 
+  await t.test("includes fish command aliases", () => {
+    const script = generateCompletionScript("fish");
+    assert.ok(script.includes("-a rm"));
+    assert.ok(script.includes("-a sync"));
+    assert.ok(script.includes("-a x"));
+    assert.ok(script.includes("-d 'Alias for remove'"));
+  });
+
+  await t.test("includes fish flag completions", () => {
+    const script = generateCompletionScript("fish");
+    assert.ok(script.includes("-l json"));
+    assert.ok(script.includes("-l fail-on"));
+    assert.ok(script.includes("-s D"));
+    assert.ok(script.includes("-s o"));
+  });
+
+  await t.test("includes the full ecosystem list for which", () => {
+    const script = generateCompletionScript("fish");
+    assert.ok(script.includes("bioconductor"));
+    assert.ok(script.includes("docker"));
+    assert.ok(script.includes("homebrew"));
+  });
+
   await t.test("generates powershell completion script", () => {
     const script = generateCompletionScript("powershell");
     assert.ok(script.includes("Register-ArgumentCompleter -Native -CommandName poly"));
