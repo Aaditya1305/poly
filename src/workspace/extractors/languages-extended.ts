@@ -1,7 +1,32 @@
 import path from "node:path";
 import { parseZigZonDependencies } from "../../engines/mutators/phase7.js";
+import { findBalancedDelimiterEnd, stripLineComment } from "../../strings.js";
 import type { Ecosystem } from "../../types.js";
 import type { ParsedManifestDep } from "./common.js";
+
+function pushCranEntries(rawList: string, deps: ParsedManifestDep[]): void {
+  for (const entry of rawList.split(",")) {
+    const trimmed = entry.trim();
+    const parenIdx = trimmed.indexOf("(");
+    const pkgName = (parenIdx === -1 ? trimmed : trimmed.slice(0, parenIdx)).trim();
+    if (!pkgName || pkgName === "R" || !/^[A-Za-z0-9.]+$/.test(pkgName)) continue;
+
+    let version = "latest";
+    if (parenIdx !== -1) {
+      const closeIdx = trimmed.indexOf(")", parenIdx);
+      const inner = (
+        closeIdx === -1 ? trimmed.slice(parenIdx + 1) : trimmed.slice(parenIdx + 1, closeIdx)
+      ).trim();
+      if (inner.startsWith(">=") || inner.startsWith("==")) {
+        const ver = inner.slice(2).trim();
+        if (ver) {
+          version = ver;
+        }
+      }
+    }
+    deps.push({ ecosystem: "cran", name: pkgName, version });
+  }
+}
 
 /**
  * Extracts dependency name/version pairs for Phase 5 long-tail ecosystems
@@ -19,7 +44,7 @@ export function extractLongTailDependencies(
     if (fileName.endsWith(".cabal")) {
       let inBuildDeps = false;
       for (const rawLine of content.split(/\r?\n/)) {
-        const cleaned = rawLine.replace(/--.*$/, "");
+        const cleaned = stripLineComment(rawLine, "--");
         if (/^\s*build-depends\s*:/i.test(cleaned)) {
           inBuildDeps = true;
           const after = cleaned.split(":").slice(1).join(":");
@@ -97,12 +122,7 @@ export function extractLongTailDependencies(
       if (/^(?:Imports|Depends|Suggests)\s*:/i.test(rawLine)) {
         inField = true;
         const after = rawLine.split(":").slice(1).join(":");
-        for (const entry of after.split(",")) {
-          const m = entry.trim().match(/^([A-Za-z0-9.]+)(?:\s*\((?:>=|==)\s*([^)]+)\))?/);
-          if (m?.[1] && m[1] !== "R") {
-            deps.push({ ecosystem: "cran", name: m[1], version: m[2]?.trim() || "latest" });
-          }
-        }
+        pushCranEntries(after, deps);
         continue;
       }
       if (inField) {
@@ -110,12 +130,7 @@ export function extractLongTailDependencies(
           inField = false;
           continue;
         }
-        for (const entry of rawLine.split(",")) {
-          const m = entry.trim().match(/^([A-Za-z0-9.]+)(?:\s*\((?:>=|==)\s*([^)]+)\))?/);
-          if (m?.[1] && m[1] !== "R") {
-            deps.push({ ecosystem: "cran", name: m[1], version: m[2]?.trim() || "latest" });
-          }
-        }
+        pushCranEntries(rawLine, deps);
       }
     }
     return deps;
@@ -123,13 +138,13 @@ export function extractLongTailDependencies(
 
   if (ecosystem === "cpan") {
     for (const m of content.matchAll(
-      /\brequires\s+["']([A-Za-z0-9_:]+)["'](?:\s*,\s*["'](?:[><=~!\s]*)?([^"']+)["'])?/g,
+      /\brequires\s+["']([A-Za-z0-9_:]+)["'](?:\s*,\s*["']([^"']+)["'])?/g,
     )) {
       if (m[1]) {
         deps.push({
           ecosystem: "cpan",
           name: m[1],
-          version: m[2]?.replace(/^[><=~\s]+/, "").trim() || "latest",
+          version: m[2]?.replace(/^[><=~!\s]+/, "").trim() || "latest",
         });
       }
     }
@@ -137,16 +152,23 @@ export function extractLongTailDependencies(
   }
 
   if (ecosystem === "luarocks") {
-    const depBlock = content.match(/\bdependencies\s*=\s*\{([\s\S]*?)\}/);
-    const inner = depBlock?.[1] ?? "";
-    for (const m of inner.matchAll(
-      /["']([A-Za-z0-9_.-]+)(?:\s*(?:>=|==|~>|<=|>|<)\s*([^"']+))?["']/g,
-    )) {
-      if (m[1] && m[1].toLowerCase() !== "lua") {
+    const depHdr = content.match(/\bdependencies\s*=\s*\{/);
+    let inner = "";
+    if (depHdr && depHdr.index !== undefined) {
+      const openIdx = depHdr.index + depHdr[0].length - 1;
+      const closeIdx = findBalancedDelimiterEnd(content, openIdx, "{", "}");
+      if (closeIdx !== -1) inner = content.slice(openIdx + 1, closeIdx);
+    }
+    for (const m of inner.matchAll(/["']([^"']+)["']/g)) {
+      const token = m[1]?.trim();
+      if (!token) continue;
+      const parts = token.match(/^([A-Za-z0-9_.-]+)(?:\s*(?:>=|==|~>|<=|>|<)\s*(.+))?$/);
+      const pkgName = parts?.[1];
+      if (pkgName && pkgName.toLowerCase() !== "lua") {
         deps.push({
           ecosystem: "luarocks",
-          name: m[1],
-          version: m[2]?.trim() || "latest",
+          name: pkgName,
+          version: parts?.[2]?.trim() || "latest",
         });
       }
     }
@@ -169,16 +191,22 @@ export function extractPhase7Dependencies(
   const fileName = path.basename(manifestPath).toLowerCase();
 
   if (ecosystem === "nimble") {
-    for (const m of content.matchAll(/^\s*requires\s+(.+)$/gm)) {
-      const line = m[1] ?? "";
-      for (const item of line.matchAll(
-        /["']([A-Za-z0-9_.-]+)(?:\s*(?:>=|<=|==|~=|#)?\s*([^"']+))?["']/g,
-      )) {
-        if (item[1] && item[1].toLowerCase() !== "nim") {
+    for (const rawLine of content.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed.startsWith("requires")) continue;
+      const after = trimmed.slice("requires".length);
+      if (after.length > 0 && !/^\s/.test(after)) continue;
+      for (const item of after.matchAll(/["']([^"']+)["']/g)) {
+        const token = item[1]?.trim();
+        if (!token) continue;
+        const sepIdx = token.search(/[><=~#\s]/);
+        const pkgName = sepIdx === -1 ? token : token.slice(0, sepIdx);
+        if (pkgName && /^[A-Za-z0-9_.-]+$/.test(pkgName) && pkgName.toLowerCase() !== "nim") {
+          const rest = sepIdx === -1 ? "" : token.slice(sepIdx).trim();
           deps.push({
             ecosystem: "nimble",
-            name: item[1],
-            version: item[2]?.replace(/^[>=<~\s]+/, "").trim() || "latest",
+            name: pkgName,
+            version: rest.replace(/^[>=<~#\s]+/, "").trim() || "latest",
           });
         }
       }
@@ -187,13 +215,17 @@ export function extractPhase7Dependencies(
   }
 
   if (ecosystem === "opam") {
-    const depBlock = content.match(/\bdepends\s*:\s*\[([\s\S]*?)\]/);
-    const inner = depBlock?.[1] ?? "";
-    for (const m of inner.matchAll(
-      /"([A-Za-z0-9_.-]+)"(?:\s*\{[^}]*(?:>=|==|=)\s*"([^"]+)"[^}]*\})?/g,
-    )) {
+    const depHdr = content.match(/\bdepends\s*:\s*\[/);
+    let inner = "";
+    if (depHdr && depHdr.index !== undefined) {
+      const openIdx = depHdr.index + depHdr[0].length - 1;
+      const closeIdx = findBalancedDelimiterEnd(content, openIdx, "[", "]");
+      if (closeIdx !== -1) inner = content.slice(openIdx + 1, closeIdx);
+    }
+    for (const m of inner.matchAll(/"([A-Za-z0-9_.-]+)"(?:\s*\{([^}]*)\})?/g)) {
       if (m[1] && m[1] !== "ocaml" && m[1] !== "dune") {
-        deps.push({ ecosystem: "opam", name: m[1], version: m[2] || "latest" });
+        const ver = m[2]?.match(/(?:>=|==|=)\s*"([^"]+)"/)?.[1];
+        deps.push({ ecosystem: "opam", name: m[1], version: ver || "latest" });
       }
     }
     return deps;
@@ -326,7 +358,7 @@ export function extractPhase7Dependencies(
       return deps;
     }
     for (const m of content.matchAll(
-      /([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s+\{:mvn\/version\s+"([^"]+)"/g,
+      /(?:^|[\s{[\],])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s+\{:mvn\/version\s+"([^"]+)"/g,
     )) {
       if (m[1] && m[1] !== "org.clojure/clojure") {
         deps.push({ ecosystem: "clojars", name: m[1], version: m[2] });

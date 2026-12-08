@@ -153,6 +153,7 @@ export function parseCustomEnginesFromToml(
   content: string,
 ): Record<string, CustomEngineDefinition> {
   const custom: Record<string, CustomEngineDefinition> = {};
+  const forbiddenNames = new Set(["__proto__", "constructor", "prototype"]);
   let activeName: string | null = null;
 
   for (const rawLine of content.split(/\r?\n/)) {
@@ -162,14 +163,17 @@ export function parseCustomEnginesFromToml(
     if (line.startsWith("[") && line.endsWith("]")) {
       const section = line.slice(1, -1).trim();
       const match = section.match(/^engines\.custom\.([a-z0-9_-]+)$/i);
-      if (match?.[1]) {
-        activeName = match[1].toLowerCase();
-        custom[activeName] ??= {
-          name: activeName,
-          manifests: [],
-          lockfiles: [],
-          command: activeName,
-        };
+      const parsedName = match?.[1]?.toLowerCase();
+      if (parsedName && !forbiddenNames.has(parsedName)) {
+        activeName = parsedName;
+        if (!Object.hasOwn(custom, activeName)) {
+          custom[activeName] = {
+            name: activeName,
+            manifests: [],
+            lockfiles: [],
+            command: activeName,
+          };
+        }
       } else {
         activeName = null;
       }
@@ -191,30 +195,53 @@ export function parseCustomEnginesFromToml(
       return [v.replace(/^["']|["']$/g, "")];
     };
     const cleanStr = (v: string): string => v.replace(/^["']|["']$/g, "");
+    const actionVal = rawVal.startsWith("[") ? parseArrayOrString(rawVal) : cleanStr(rawVal);
 
-    if (key === "manifest" || key === "manifests") {
-      def.manifests.push(...parseArrayOrString(rawVal));
-    } else if (key === "lockfile" || key === "lockfiles") {
-      def.lockfiles = [...(def.lockfiles ?? []), ...parseArrayOrString(rawVal)];
-    } else if (key === "aliases") {
-      def.aliases = parseArrayOrString(rawVal);
-    } else if (key === "command") {
-      def.command = cleanStr(rawVal);
-    } else if (key === "purl_type" || key === "purlType") {
-      def.purlType = cleanStr(rawVal);
-    } else if (key === "osv_ecosystem" || key === "osvEcosystem") {
-      def.osvEcosystem = cleanStr(rawVal) || undefined;
-    } else if (key === "sbom_purl_type" || key === "sbomPurlType") {
-      def.sbomPurlType = cleanStr(rawVal);
-    } else if (
-      key === "add" ||
-      key === "remove" ||
-      key === "install" ||
-      key === "update" ||
-      key === "test" ||
-      key === "script"
-    ) {
-      def[key] = rawVal.startsWith("[") ? parseArrayOrString(rawVal) : cleanStr(rawVal);
+    switch (key) {
+      case "manifest":
+      case "manifests":
+        def.manifests.push(...parseArrayOrString(rawVal));
+        break;
+      case "lockfile":
+      case "lockfiles":
+        def.lockfiles = [...(def.lockfiles ?? []), ...parseArrayOrString(rawVal)];
+        break;
+      case "aliases":
+        def.aliases = parseArrayOrString(rawVal);
+        break;
+      case "command":
+        def.command = cleanStr(rawVal);
+        break;
+      case "purl_type":
+      case "purlType":
+        def.purlType = cleanStr(rawVal);
+        break;
+      case "osv_ecosystem":
+      case "osvEcosystem":
+        def.osvEcosystem = cleanStr(rawVal) || undefined;
+        break;
+      case "sbom_purl_type":
+      case "sbomPurlType":
+        def.sbomPurlType = cleanStr(rawVal);
+        break;
+      case "add":
+        def.add = actionVal;
+        break;
+      case "remove":
+        def.remove = actionVal;
+        break;
+      case "install":
+        def.install = actionVal;
+        break;
+      case "update":
+        def.update = actionVal;
+        break;
+      case "test":
+        def.test = actionVal;
+        break;
+      case "script":
+        def.script = actionVal;
+        break;
     }
   }
 

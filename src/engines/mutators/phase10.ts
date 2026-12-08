@@ -217,9 +217,17 @@ export function mutateChocolateyConfig(
   const existing = content.match(tagRegex);
   if (existing) {
     if (!ver) return content;
-    const updated = /\bversion=/.test(existing[0])
-      ? existing[0].replace(/(\bversion=["'])[^"']*(["'])/i, `$1${ver}$2`)
-      : existing[0].replace(/\s*\/?>/, ` version="${ver}" />`);
+    let updated: string;
+    if (/\bversion=/.test(existing[0])) {
+      updated = existing[0].replace(/(\bversion=["'])[^"']*(["'])/i, `$1${ver}$2`);
+    } else {
+      const closeIdx = existing[0].lastIndexOf(">");
+      if (closeIdx === -1) return content;
+      const cutIdx = existing[0][closeIdx - 1] === "/" ? closeIdx - 1 : closeIdx;
+      const head = existing[0].slice(0, cutIdx).replace(/[ \t]+$/, "");
+      const tail = existing[0].slice(closeIdx + 1);
+      updated = `${head} version="${ver}" />${tail}`;
+    }
     return content.replace(existing[0], updated);
   }
 

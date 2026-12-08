@@ -3,6 +3,7 @@ import path from "node:path";
 import { engineRegistry } from "../engines/registry.js";
 import { type MtlsOptions, ResilientHttpClient } from "../network/resilient-http.js";
 import { cleanVersion, parseSemver } from "../outdated/semver.js";
+import { trimTrailingSlashes } from "../strings.js";
 import type { Ecosystem } from "../types.js";
 import type { AuditFinding, VulnerabilitySeverity } from "./types.js";
 
@@ -71,14 +72,12 @@ export class OsvClient {
   private static readonly MAX_BATCH_SIZE = 500;
 
   constructor(options: OsvClientOptions = {}) {
-    const mirrorBase = (
-      options.osvMirrorUrl ||
-      process.env.POLY_OSV_MIRROR_URL ||
-      "https://api.osv.dev"
-    ).replace(/\/+$/, "");
+    const mirrorBase = trimTrailingSlashes(
+      options.osvMirrorUrl || process.env.POLY_OSV_MIRROR_URL || "https://api.osv.dev",
+    );
     this.mirrorBases = [
       mirrorBase,
-      ...(options.failoverMirrorUrls || []).map((u) => u.replace(/\/+$/, "")),
+      ...(options.failoverMirrorUrls || []).map((u) => trimTrailingSlashes(u)),
     ];
     this.batchUrl = `${mirrorBase}/v1/querybatch`;
     this.vulnUrl = `${mirrorBase}/v1/vulns`;

@@ -79,11 +79,12 @@ export interface DevMatrixOptions extends DevTargetOptions {
  */
 export function terminateProcessTree(pid: number): Promise<void> {
   return new Promise((resolve) => {
-    if (!pid) return resolve();
+    if (!Number.isInteger(pid) || pid <= 0) return resolve();
     if (process.platform === "win32") {
-      const killer = spawn("taskkill", ["/pid", pid.toString(), "/T", "/F"], {
+      const killer = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
         stdio: "ignore",
-        shell: true,
+        shell: false,
+        windowsHide: true,
       });
       killer.on("close", () => resolve());
       killer.on("error", () => resolve());

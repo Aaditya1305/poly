@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { trimTrailingSlashes } from "../strings.js";
 import { type KeychainBackendName, OsKeychainStore } from "./keychain.js";
 import type { StoredUserCloudConfigFile, UserCloudConfig } from "./types.js";
 
@@ -20,7 +21,7 @@ function getKeychainForConfig(filePath: string, backend?: KeychainBackendName): 
 }
 
 function makeAccountId(apiUrl: string, workspace: string, tenantId?: string): string {
-  const cleanUrl = apiUrl.replace(/\/+$/, "");
+  const cleanUrl = trimTrailingSlashes(apiUrl);
   const cleanWs = (workspace || "default").trim();
   return tenantId ? `${cleanUrl}:${tenantId}:${cleanWs}` : `${cleanUrl}:${cleanWs}`;
 }
@@ -106,7 +107,7 @@ export function saveUserConfig(config: UserCloudConfig, customPath?: string): vo
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
 
-  const cleanUrl = config.apiUrl.replace(/\/+$/, "");
+  const cleanUrl = trimTrailingSlashes(config.apiUrl);
   const cleanWs = (config.workspace || "default").trim();
   const keychain = getKeychainForConfig(filePath);
   const account = makeAccountId(cleanUrl, cleanWs, config.tenantId);
@@ -186,7 +187,7 @@ export function resolveCloudConfig(
   }
 
   return {
-    apiUrl: apiUrl.replace(/\/+$/, ""),
+    apiUrl: trimTrailingSlashes(apiUrl),
     token: token.trim(),
     tokenRef: fileConfig?.tokenRef,
     tokenBackend: fileConfig?.tokenBackend,

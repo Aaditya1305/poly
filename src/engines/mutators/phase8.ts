@@ -1,3 +1,4 @@
+import { findBalancedDelimiterEnd } from "../../strings.js";
 import type { PackageSpec } from "../../types.js";
 import { cleanVersionSpec, escapeRegex } from "./file-helpers.js";
 
@@ -215,12 +216,16 @@ export interface TerraformProviderLock {
  */
 export function parseTerraformLockHcl(content: string): TerraformProviderLock[] {
   const results: TerraformProviderLock[] = [];
-  const blockRegex = /provider\s+"([^"]+)"\s*\{([\s\S]*?)\n\}/g;
-  for (const m of content.matchAll(blockRegex)) {
+  const headerRegex = /^provider[ \t]+"([^"]+)"[ \t]*\{/gm;
+  for (const m of content.matchAll(headerRegex)) {
     const source = m[1];
-    const body = m[2] ?? "";
-    const version = body.match(/^\s*version\s*=\s*"([^"]+)"/m)?.[1];
-    const constraints = body.match(/^\s*constraints\s*=\s*"([^"]+)"/m)?.[1];
+    if (m.index === undefined) continue;
+    const openIdx = m.index + m[0].length - 1;
+    const closeIdx = findBalancedDelimiterEnd(content, openIdx, "{", "}");
+    if (closeIdx === -1) continue;
+    const body = content.slice(openIdx + 1, closeIdx);
+    const version = body.match(/^[ \t]*version[ \t]*=[ \t]*"([^"]+)"/m)?.[1];
+    const constraints = body.match(/^[ \t]*constraints[ \t]*=[ \t]*"([^"]+)"/m)?.[1];
     if (source && version) {
       results.push({ source, version, constraints });
     }
@@ -282,7 +287,7 @@ export function mutateTerraformHcl(
     return content.replace(existing[0], updated);
   }
 
-  const reqProvHdr = /([ \t]*)required_providers\s*\{\s*\r?\n?/;
+  const reqProvHdr = /^([ \t]*)required_providers[ \t]*\{[ \t]*\r?\n?/m;
   const match = content.match(reqProvHdr);
   if (match) {
     const base = match[1] ?? "  ";

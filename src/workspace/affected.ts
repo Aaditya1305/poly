@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { type ResolvedMember, resolveWorkspaceMembers } from "./config.js";
@@ -39,32 +39,39 @@ export const GLOBAL_TRIGGER_PATTERNS = [
  */
 export function getGitChangedFiles(workspaceDir: string, baseRef = "origin/main"): string[] {
   const changed = new Set<string>();
+  const safeBaseRef =
+    baseRef && !baseRef.startsWith("-") && /^[a-zA-Z0-9._/~^-]+$/.test(baseRef)
+      ? baseRef
+      : "origin/main";
 
-  const runGit = (args: string): string => {
+  const runGit = (args: string[]): string => {
     try {
-      return execSync(`git ${args}`, {
+      return execFileSync("git", args, {
         cwd: workspaceDir,
         stdio: ["ignore", "pipe", "ignore"],
         encoding: "utf-8",
+        windowsHide: true,
       }).trim();
     } catch {
       return "";
     }
   };
 
-  // 1. Diff against baseRef (e.g. origin/main...HEAD)
-  let diffOutput = runGit(`diff --name-only ${baseRef}...HEAD`);
+  // 1. Diff against safeBaseRef (e.g. origin/main...HEAD)
+  let diffOutput = runGit(["diff", "--name-only", `${safeBaseRef}...HEAD`]);
   if (!diffOutput) {
     // Fallback: try baseRef directly without triple-dot
-    diffOutput = runGit(`diff --name-only ${baseRef}`);
+    diffOutput = runGit(["diff", "--name-only", safeBaseRef]);
   }
-  if (!diffOutput && baseRef === "origin/main") {
+  if (!diffOutput && safeBaseRef === "origin/main") {
     // Fallback: try local main or master branch
-    diffOutput = runGit("diff --name-only main...HEAD") || runGit("diff --name-only master...HEAD");
+    diffOutput =
+      runGit(["diff", "--name-only", "main...HEAD"]) ||
+      runGit(["diff", "--name-only", "master...HEAD"]);
   }
   if (!diffOutput) {
     // Fallback: compare against previous commit HEAD~1
-    diffOutput = runGit("diff --name-only HEAD~1");
+    diffOutput = runGit(["diff", "--name-only", "HEAD~1"]);
   }
 
   if (diffOutput) {
@@ -75,7 +82,7 @@ export function getGitChangedFiles(workspaceDir: string, baseRef = "origin/main"
   }
 
   // 2. Unstaged changes in working tree
-  const unstaged = runGit("diff --name-only");
+  const unstaged = runGit(["diff", "--name-only"]);
   if (unstaged) {
     for (const line of unstaged.split("\n")) {
       const f = line.trim();
@@ -84,7 +91,7 @@ export function getGitChangedFiles(workspaceDir: string, baseRef = "origin/main"
   }
 
   // 3. Staged changes ready for commit
-  const staged = runGit("diff --name-only --cached");
+  const staged = runGit(["diff", "--name-only", "--cached"]);
   if (staged) {
     for (const line of staged.split("\n")) {
       const f = line.trim();
@@ -93,7 +100,7 @@ export function getGitChangedFiles(workspaceDir: string, baseRef = "origin/main"
   }
 
   // 4. Untracked new files
-  const untracked = runGit("ls-files --others --exclude-standard");
+  const untracked = runGit(["ls-files", "--others", "--exclude-standard"]);
   if (untracked) {
     for (const line of untracked.split("\n")) {
       const f = line.trim();

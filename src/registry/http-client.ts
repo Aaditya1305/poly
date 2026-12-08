@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from "../strings.js";
 import type { Ecosystem } from "../types.js";
 import { RegistryRouter } from "./router.js";
 
@@ -30,7 +31,7 @@ export function resolveRegistryTarget(
 ): ResolvedRegistryTarget {
   const router = new RegistryRouter();
   const configured = router.loadRegistryConfig(options.workspaceDir || process.cwd())[ecosystem];
-  const mirrorBase = (options.registryUrl || configured?.url || "").replace(/\/+$/, "");
+  const mirrorBase = trimTrailingSlashes(options.registryUrl || configured?.url || "");
   const authToken =
     options.authToken ||
     (configured?.authTokenEnv ? process.env[configured.authTokenEnv] : undefined);

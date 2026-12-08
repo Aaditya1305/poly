@@ -1,5 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  extractBetweenMarkers,
+  findBalancedDelimiterEnd,
+  stripLineComment,
+} from "../../strings.js";
 import type { Ecosystem } from "../../types.js";
 import type { ParsedManifestDep } from "./common.js";
 import { extractLongTailDependencies, extractPhase7Dependencies } from "./languages-extended.js";
@@ -34,11 +39,11 @@ export function extractBackendMobileDependencies(
       }
     } else if (fileName === "paket.dependencies") {
       for (const line of content.split("\n")) {
-        const match = line.trim().match(/^nuget\s+([^\s]+)(?:\s+(.+))?$/i);
-        if (match) {
+        const parts = line.trim().split(/\s+/);
+        if (parts[0]?.toLowerCase() === "nuget" && parts[1]) {
           deps.push({
-            name: match[1].trim(),
-            version: (match[2] || "latest").trim(),
+            name: parts[1].trim(),
+            version: parts.slice(2).join(" ") || "latest",
             ecosystem: "nuget",
           });
         }
@@ -68,9 +73,9 @@ export function extractBackendMobileDependencies(
       if (!trimmed || trimmed.startsWith("#")) continue;
       const gemMatch =
         fileName === "Gemfile"
-          ? trimmed.match(/^gem\s+["']([^"']+)["'](?:\s*,\s*["']([^"']+)["'])?/)
+          ? trimmed.match(/^gem[ \t]+["']([^"']+)["'](?:[ \t]*,[ \t]*["']([^"']+)["'])?/)
           : trimmed.match(
-              /\.add_(?:runtime_|development_)?dependency\s*\(?\s*["']([^"']+)["'](?:\s*,\s*["']([^"']+)["'])?/,
+              /\.add_(?:runtime_|development_)?dependency(?:[ \t]*\([ \t]*|[ \t]+)["']([^"']+)["'](?:[ \t]*,[ \t]*["']([^"']+)["'])?/,
             );
       if (gemMatch) {
         deps.push({
@@ -427,7 +432,7 @@ function parseGradleCatalogContent(catalogContent: string, deps: ParsedManifestD
   const rawLibraries: string[] = [];
 
   for (const rawLine of catalogContent.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    const line = stripLineComment(rawLine, "#").trim();
     if (!line) continue;
     const sec = line.match(/^\[([^\]]+)\]$/);
     if (sec) {
@@ -471,21 +476,22 @@ export function extractTier2ManifestDependencies(
 
   if (ecosystem === "maven") {
     if (fileName === "ivy.xml") {
-      for (const m of content.matchAll(
-        /<dependency\b[^>]*org=["']([^"']+)["'][^>]*name=["']([^"']+)["'](?:\s+[^>]*rev=["']([^"']+)["'])?/gi,
-      )) {
-        if (m[1] && m[2]) {
+      for (const m of content.matchAll(/<dependency\b([^>]*)>/gi)) {
+        const attrs = m[1] ?? "";
+        const org = attrs.match(/\borg=["']([^"']+)["']/i)?.[1];
+        const name = attrs.match(/\bname=["']([^"']+)["']/i)?.[1];
+        const rev = attrs.match(/\brev=["']([^"']+)["']/i)?.[1];
+        if (org && name) {
           deps.push({
             ecosystem: "maven",
-            name: `${m[1].trim()}:${m[2].trim()}`,
-            version: (m[3] || "latest").trim(),
+            name: `${org.trim()}:${name.trim()}`,
+            version: (rev || "latest").trim(),
           });
         }
       }
       return deps;
     }
-    for (const block of content.matchAll(/<dependency>([\s\S]*?)<\/dependency>/gi)) {
-      const inner = block[1] ?? "";
+    for (const inner of extractBetweenMarkers(content, "<dependency>", "</dependency>", true)) {
       const g = inner.match(/<groupId>\s*([^<\s]+)\s*<\/groupId>/i)?.[1];
       const a = inner.match(/<artifactId>\s*([^<\s]+)\s*<\/artifactId>/i)?.[1];
       const v = inner.match(/<version>\s*([^<\s]+)\s*<\/version>/i)?.[1];
@@ -502,7 +508,7 @@ export function extractTier2ManifestDependencies(
       return deps;
     }
     for (const m of content.matchAll(
-      /\b(?:implementation|api|testImplementation|compileOnly|runtimeOnly)\s*\(?\s*["']([^"':\s]+):([^"':\s]+)(?::([^"'\s]+))?["']/g,
+      /\b(?:implementation|api|testImplementation|compileOnly|runtimeOnly)(?:[ \t]*\([ \t]*|[ \t]+)["']([^"':\s]+):([^"':\s]+)(?::([^"'\s]+))?["']/g,
     )) {
       if (m[1] && m[2]) {
         deps.push({
@@ -544,8 +550,15 @@ export function extractTier2ManifestDependencies(
   }
 
   if (ecosystem === "rebar3") {
-    const block = content.match(/\{deps,\s*\[([\s\S]*?)\]\}\s*\./);
-    const body = block?.[1] ?? content;
+    const hdr = content.match(/\{deps\s*,\s*\[/);
+    let body = content;
+    if (hdr && hdr.index !== undefined) {
+      const openIdx = hdr.index + hdr[0].length - 1;
+      const closeIdx = findBalancedDelimiterEnd(content, openIdx, "[", "]");
+      if (closeIdx !== -1) {
+        body = content.slice(openIdx + 1, closeIdx);
+      }
+    }
     for (const m of body.matchAll(/\{([a-zA-Z0-9_]+),\s*["']([^"']+)["']\}/g)) {
       if (m[1]) {
         deps.push({ ecosystem: "rebar3", name: m[1], version: m[2]?.trim() || "latest" });

@@ -28,6 +28,21 @@ export function inferJvmRepositoryKind(coordinates: MavenCoordinates): JvmExtern
   return null;
 }
 
+function hasDeclaredRepositoryHost(content: string, host: string, pathPrefix = ""): boolean {
+  const urls = content.match(/https?:\/\/[^\s"'<>)]+/gi) ?? [];
+  for (const rawUrl of urls) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.hostname === host && (!pathPrefix || parsed.pathname.startsWith(pathPrefix))) {
+        return true;
+      }
+    } catch {
+      // Ignore malformed candidate URLs
+    }
+  }
+  return false;
+}
+
 /**
  * Ensures `<repositories>` in `pom.xml` declares Google Android Maven (`dl.google.com/dl/android/maven2`)
  * or JitPack (`https://jitpack.io`).
@@ -35,7 +50,11 @@ export function inferJvmRepositoryKind(coordinates: MavenCoordinates): JvmExtern
 export function ensurePomRepository(content: string, repoKind: JvmExternalRepoKind): string {
   const url =
     repoKind === "google" ? "https://dl.google.com/dl/android/maven2" : "https://jitpack.io";
-  if (content.includes(url)) return content;
+  const alreadyPresent =
+    repoKind === "google"
+      ? hasDeclaredRepositoryHost(content, "dl.google.com", "/dl/android/maven2")
+      : hasDeclaredRepositoryHost(content, "jitpack.io");
+  if (alreadyPresent) return content;
 
   const repoId = repoKind === "google" ? "google" : "jitpack.io";
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
@@ -81,11 +100,12 @@ export function ensureGradleRepository(
 ): string {
   if (
     repoKind === "google" &&
-    (/\bgoogle\s*\(\s*\)/.test(content) || content.includes("dl.google.com/dl/android/maven2"))
+    (/\bgoogle\s*\(\s*\)/.test(content) ||
+      hasDeclaredRepositoryHost(content, "dl.google.com", "/dl/android/maven2"))
   ) {
     return content;
   }
-  if (repoKind === "jitpack" && content.includes("jitpack.io")) {
+  if (repoKind === "jitpack" && hasDeclaredRepositoryHost(content, "jitpack.io")) {
     return content;
   }
 

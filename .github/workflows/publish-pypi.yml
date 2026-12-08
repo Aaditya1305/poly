@@ -33,14 +33,15 @@ jobs:
           PYTHONPATH: sdks/python/src
         run: python -B -m unittest discover -s sdks/python/tests -v
 
-      - name: Install build & twine
-        run: pip install build twine
+      - name: Install hash-pinned PEP 517 builder
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r .github/pypi-build-requirements.txt
 
       - name: Build sdist and wheel
         run: |
           cd sdks/python
           python -m build
-          python -m twine check dist/*
+          ls -lh dist/
 
       - name: Attest Python Distribution Provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

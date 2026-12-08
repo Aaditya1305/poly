@@ -32,15 +32,27 @@ function resolveWindowsExecutable(command: string): string | null {
   }
 }
 
-function quoteCmdArg(arg: string): string {
-  if (/[\0\r\n]/.test(arg)) {
-    throw new Error("Control characters are not permitted in Windows command arguments");
+function resolveNodeCmdShim(cmdPath: string): { nodeExe: string; scriptPath: string } | null {
+  try {
+    const content = fs.readFileSync(cmdPath, "utf-8");
+    const dir = path.dirname(cmdPath);
+    const matches = Array.from(content.matchAll(/%[~]?dp0%\\([^"'\r\n]+?\.(?:mjs|cjs|js))/gi)).map(
+      (m) => path.resolve(dir, m[1]),
+    );
+
+    // Prefer primary CLI entrypoints over auxiliary helper scripts such as npm-prefix.js.
+    const preferred =
+      matches.find(
+        (candidate) => !candidate.endsWith("npm-prefix.js") && fs.existsSync(candidate),
+      ) ?? matches.find((candidate) => fs.existsSync(candidate));
+    if (!preferred) return null;
+
+    const localNode = path.join(dir, "node.exe");
+    const nodeExe = fs.existsSync(localNode) ? localNode : process.execPath;
+    return { nodeExe, scriptPath: preferred };
+  } catch {
+    return null;
   }
-  const escaped = arg.replace(/"/g, '""').replace(/%/g, "^%");
-  if (/[\s"&|<>()^;!]/.test(escaped) || escaped.length === 0) {
-    return `"${escaped}"`;
-  }
-  return escaped;
 }
 
 export abstract class BaseEngine {
@@ -120,18 +132,27 @@ export abstract class BaseEngine {
     validateCommandName(command);
 
     return new Promise((resolve, reject) => {
+      for (const arg of args) {
+        if (/[\0\r\n]/.test(arg)) {
+          throw new Error("Control characters are not permitted in command arguments");
+        }
+      }
+
       let spawnCmd = command;
       let spawnArgs = args;
-      let windowsVerbatimArguments = false;
 
       if (process.platform === "win32") {
         const resolved = resolveWindowsExecutable(command) ?? command;
         const ext = path.extname(resolved).toLowerCase();
         if (ext === ".cmd" || ext === ".bat") {
-          spawnCmd = process.env.ComSpec || "cmd.exe";
-          const cmdLine = [quoteCmdArg(resolved), ...args.map(quoteCmdArg)].join(" ");
-          spawnArgs = ["/d", "/s", "/c", `"${cmdLine}"`];
-          windowsVerbatimArguments = true;
+          const shim = resolveNodeCmdShim(resolved);
+          if (!shim) {
+            throw new Error(
+              `Cannot safely execute batch wrapper '${resolved}' without a resolved binary entrypoint`,
+            );
+          }
+          spawnCmd = shim.nodeExe;
+          spawnArgs = [shim.scriptPath, ...args];
         } else {
           spawnCmd = resolved;
         }
@@ -141,7 +162,6 @@ export abstract class BaseEngine {
         cwd,
         shell: false,
         windowsHide: true,
-        windowsVerbatimArguments,
         stdio: options?.silent ? "pipe" : "inherit",
         env: options?.env ? { ...process.env, ...options.env } : process.env,
       });

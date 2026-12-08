@@ -1,3 +1,4 @@
+import { findBalancedDelimiterEnd } from "../../strings.js";
 import type { PackageSpec } from "../../types.js";
 import { cleanVersionSpec, escapeRegex } from "./file-helpers.js";
 
@@ -146,7 +147,7 @@ export function mutateZigZon(content: string, action: "add" | "remove", pkg: Pac
   const ver = cleanVersionSpec(pkg.version);
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
 
-  const depsMatch = content.match(/([ \t]*)\.dependencies\s*=\s*\.\{/);
+  const depsMatch = content.match(/^([ \t]*)\.dependencies\s*=\s*\.\{/m);
   if (!depsMatch || depsMatch.index === undefined) {
     if (action === "remove") return content;
     const closeRootIdx = content.lastIndexOf("};");
@@ -340,18 +341,22 @@ export function mutateLeinProjectClj(
     return content.replace(new RegExp(`(\\[${cEsc}\\s+")[^"]*("\\])`), `$1${ver}$2`);
   }
 
-  const depsBlock = content.match(/:dependencies\s*\[([\s\S]*?)\n([ \t]*)\]/);
-  if (depsBlock && depsBlock.index !== undefined) {
-    const closeBracketPos = depsBlock.index + depsBlock[0].lastIndexOf("]");
-    const indent = `${depsBlock[2]}  `;
-    return `${content.slice(0, closeBracketPos)}${indent}[${coord} "${ver}"]${eol}${depsBlock[2]}${content.slice(closeBracketPos)}`;
-  }
-
-  const inlineDeps = content.match(/:dependencies\s*\[([^\]]*)\]/);
-  if (inlineDeps && inlineDeps.index !== undefined) {
-    const closeBracketPos = inlineDeps.index + inlineDeps[0].lastIndexOf("]");
-    const prefix = inlineDeps[1].trim().length > 0 ? " " : "";
-    return `${content.slice(0, closeBracketPos)}${prefix}[${coord} "${ver}"]${content.slice(closeBracketPos)}`;
+  const depsHdr = content.match(/:dependencies\s*\[/);
+  if (depsHdr && depsHdr.index !== undefined) {
+    const openBracketPos = depsHdr.index + depsHdr[0].length - 1;
+    const closeBracketPos = findBalancedDelimiterEnd(content, openBracketPos, "[", "]");
+    if (closeBracketPos !== -1) {
+      const inner = content.slice(openBracketPos + 1, closeBracketPos);
+      const lastNewline = inner.lastIndexOf("\n");
+      if (lastNewline !== -1) {
+        const closingIndent = inner.slice(lastNewline + 1);
+        if (/^[ \t]*$/.test(closingIndent)) {
+          return `${content.slice(0, closeBracketPos)}  [${coord} "${ver}"]${eol}${closingIndent}${content.slice(closeBracketPos)}`;
+        }
+      }
+      const prefix = inner.trim().length > 0 ? " " : "";
+      return `${content.slice(0, closeBracketPos)}${prefix}[${coord} "${ver}"]${content.slice(closeBracketPos)}`;
+    }
   }
 
   return content;

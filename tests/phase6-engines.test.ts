@@ -292,8 +292,9 @@ test("Phase 6 Outdated & Registry Lookups (mocked offline fetch) across all new 
 
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const parsed = new URL(url);
 
-    if (url.includes("marketplace.visualstudio.com")) {
+    if (parsed.hostname === "marketplace.visualstudio.com") {
       return new Response(
         JSON.stringify({
           results: [
@@ -307,7 +308,7 @@ test("Phase 6 Outdated & Registry Lookups (mocked offline fetch) across all new 
         { status: 200 },
       );
     }
-    if (url.includes("open-vsx.org/api/")) {
+    if (parsed.hostname === "open-vsx.org" && parsed.pathname.startsWith("/api/")) {
       return new Response(
         JSON.stringify({
           version: "1.38.0",
@@ -317,7 +318,7 @@ test("Phase 6 Outdated & Registry Lookups (mocked offline fetch) across all new 
         { status: 200 },
       );
     }
-    if (url.includes("registry.modelcontextprotocol.io")) {
+    if (parsed.hostname === "registry.modelcontextprotocol.io") {
       return new Response(
         JSON.stringify({
           servers: [{ server: { name: "io.github.RitualDev-Lab/agentshield", version: "0.3.0" } }],
@@ -325,17 +326,23 @@ test("Phase 6 Outdated & Registry Lookups (mocked offline fetch) across all new 
         { status: 200 },
       );
     }
-    if (url.includes("bioconductor.org/packages/json/release/bioc/")) {
+    if (
+      parsed.hostname === "bioconductor.org" &&
+      parsed.pathname.startsWith("/packages/json/release/bioc/")
+    ) {
       return new Response(JSON.stringify({ Version: "1.46.0", License: "LGPL (>= 3)" }), {
         status: 200,
       });
     }
-    if (url.includes("stackage.org/download/snapshots.json")) {
+    if (parsed.hostname === "www.stackage.org" && parsed.pathname === "/download/snapshots.json") {
       return new Response(JSON.stringify({ lts: "lts-23.10", nightly: "nightly-2026-12-07" }), {
         status: 200,
       });
     }
-    if (url.includes("dl.google.com/dl/android/maven2/androidx/core/core-ktx/maven-metadata.xml")) {
+    if (
+      parsed.hostname === "dl.google.com" &&
+      parsed.pathname === "/dl/android/maven2/androidx/core/core-ktx/maven-metadata.xml"
+    ) {
       return new Response(
         "<metadata><versioning><release>1.15.0</release></versioning></metadata>",
         {
@@ -343,10 +350,13 @@ test("Phase 6 Outdated & Registry Lookups (mocked offline fetch) across all new 
         },
       );
     }
-    if (url.includes("jitpack.io/api/builds/com.github.PhilJay/MPAndroidChart/latestOk")) {
+    if (
+      parsed.hostname === "jitpack.io" &&
+      parsed.pathname === "/api/builds/com.github.PhilJay/MPAndroidChart/latestOk"
+    ) {
       return new Response(JSON.stringify({ version: "v3.1.0" }), { status: 200 });
     }
-    if (url.includes("registry.npmjs.org/expo")) {
+    if (parsed.hostname === "registry.npmjs.org" && parsed.pathname.startsWith("/expo")) {
       return new Response(
         JSON.stringify({ version: "53.0.2", "dist-tags": { latest: "53.0.2" } }),
         {

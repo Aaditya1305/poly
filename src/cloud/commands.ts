@@ -1,6 +1,7 @@
 import os from "node:os";
 import readline from "node:readline/promises";
 import { PolyCacheManager } from "../cache/index.js";
+import { trimTrailingSlashes } from "../strings.js";
 import { logError, logHeader, logSuccess } from "../ui/reporter.js";
 import { PolyCloudClient } from "./client.js";
 import {
@@ -52,7 +53,7 @@ export async function handleOidcLogin(options: {
   expectedAudience?: string;
   customConfigPath?: string;
 }): Promise<boolean> {
-  const apiUrl = options.url.replace(/\/+$/, "");
+  const apiUrl = trimTrailingSlashes(options.url);
   let rawToken = options.idToken?.trim();
 
   if (!rawToken && options.code && options.tokenEndpoint && options.clientId) {

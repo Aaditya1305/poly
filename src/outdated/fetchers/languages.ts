@@ -10,7 +10,9 @@ export async function fetchNpmLatest(
   name: string,
   options?: OutdatedFetchOptions,
 ): Promise<string | null> {
-  const encoded = name.startsWith("@") ? name.replace("/", "%2F") : name;
+  const encoded = name.startsWith("@")
+    ? `@${encodeURIComponent(name.slice(1))}`
+    : encodeURIComponent(name);
   return cachedJsonLookup<{ version?: string }>(
     "npm",
     name,

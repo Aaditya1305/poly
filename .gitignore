@@ -8,4 +8,6 @@ bin/
 dist-bin/
 release/
 .bun-cache/
+__pycache__/
+*.py[cod]
 

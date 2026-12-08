@@ -3,6 +3,7 @@ import path from "node:path";
 import { findMatchingBraceEnd } from "../../engines/mutators/phase7.js";
 import { parseOciImageRef, parseTerraformLockHcl } from "../../engines/mutators/phase8.js";
 import { parseFlakeLock } from "../../engines/mutators/phase9.js";
+import { findBalancedDelimiterEnd, splitVersionSuffix, stripLineComment } from "../../strings.js";
 import type { Ecosystem } from "../../types.js";
 import type { ParsedManifestDep } from "./common.js";
 import { extractLongTailDependencies } from "./languages-extended.js";
@@ -95,13 +96,10 @@ export function extractPhase6Dependencies(
         continue;
       }
       if (inExtraDeps && trimmed.startsWith("-")) {
-        const entry = trimmed
-          .slice(1)
-          .trim()
-          .replace(/@sha256:.*$/, "");
-        const m = entry.match(/^([A-Za-z0-9-]+?)(?:-([0-9][A-Za-z0-9.]*))?$/);
-        if (m?.[1]) {
-          deps.push({ ecosystem: "stackage", name: m[1], version: m[2] || "latest" });
+        const entry = stripLineComment(trimmed.slice(1).trim(), "@sha256:");
+        const parsed = splitVersionSuffix(entry, /^[0-9][A-Za-z0-9.]*$/);
+        if (parsed) {
+          deps.push({ ecosystem: "stackage", name: parsed.name, version: parsed.version });
         }
       }
     }
@@ -212,8 +210,12 @@ export function extractPhase8Dependencies(
       }
     }
 
-    for (const m of content.matchAll(/module\s+"[^"]+"\s*\{([^}]*)\}/g)) {
-      const body = m[1] ?? "";
+    for (const m of content.matchAll(/^module[ \t]+"[^"]+"[ \t]*\{/gm)) {
+      if (m.index === undefined) continue;
+      const openIdx = m.index + m[0].length - 1;
+      const closeIdx = findBalancedDelimiterEnd(content, openIdx, "{", "}");
+      if (closeIdx === -1) continue;
+      const body = content.slice(openIdx + 1, closeIdx);
       const source = body.match(/source\s*=\s*"([^"]+)"/)?.[1];
       if (!source || source.startsWith("./") || source.startsWith("../")) continue;
       const rawVer = body.match(/version\s*=\s*"([^"]+)"/)?.[1];
@@ -371,7 +373,9 @@ export function extractPhase9Dependencies(
       if (deps.length > 0) return deps;
     }
 
-    for (const m of content.matchAll(/(?:inputs\.)?([A-Za-z0-9_-]+)\.url\s*=\s*"([^"]+)"/g)) {
+    for (const m of content.matchAll(
+      /(?:^|[\s;])(?:inputs\.)?([A-Za-z0-9_-]+)\.url\s*=\s*"([^"]+)"/g,
+    )) {
       if (m[1] && m[2]) {
         const gh = m[2].match(/^github:([^/]+\/[^/]+)(?:\/([^/]+))?/);
         deps.push({
@@ -386,21 +390,36 @@ export function extractPhase9Dependencies(
 
   if (ecosystem === "guix") {
     if (fileName === "channels.scm" || /\(channel\b/.test(content)) {
-      for (const m of content.matchAll(
-        /\(channel[\s\S]*?\(name\s+'([A-Za-z0-9_-]+)\)[\s\S]*?(?:\(branch\s+"([^"]+)"\))?/g,
-      )) {
-        if (m[1]) {
-          deps.push({ ecosystem: "guix", name: m[1], version: m[2] || "latest" });
+      for (const m of content.matchAll(/\(channel\b/g)) {
+        if (m.index === undefined) continue;
+        const closeIdx = findBalancedDelimiterEnd(content, m.index, "(", ")");
+        if (closeIdx === -1) continue;
+        const block = content.slice(m.index, closeIdx + 1);
+        const name = block.match(/\(name\s+'([A-Za-z0-9_-]+)\)/)?.[1];
+        const branch = block.match(/\(branch\s+"([^"]+)"\)/)?.[1];
+        if (name) {
+          deps.push({ ecosystem: "guix", name, version: branch || "latest" });
         }
       }
       return deps;
     }
 
-    const listMatch = content.match(/\(list([\s\S]*?)\)/);
-    const inner = listMatch?.[1] ?? content;
-    for (const m of inner.matchAll(/"([A-Za-z0-9_+.-]+?)(?:@([^"]+))?"/g)) {
-      if (m[1]) {
-        deps.push({ ecosystem: "guix", name: m[1], version: m[2] || "latest" });
+    const listMatch = content.match(/\(list\b/);
+    let inner = content;
+    if (listMatch && listMatch.index !== undefined) {
+      const closeIdx = findBalancedDelimiterEnd(content, listMatch.index, "(", ")");
+      if (closeIdx !== -1) {
+        inner = content.slice(listMatch.index + 5, closeIdx);
+      }
+    }
+    for (const m of inner.matchAll(/"([^"]+)"/g)) {
+      const token = m[1];
+      if (!token) continue;
+      const atIdx = token.lastIndexOf("@");
+      const pkgName = atIdx > 0 ? token.slice(0, atIdx) : token;
+      const pkgVer = atIdx > 0 ? token.slice(atIdx + 1) : "latest";
+      if (/^[A-Za-z0-9_+.-]+$/.test(pkgName)) {
+        deps.push({ ecosystem: "guix", name: pkgName, version: pkgVer || "latest" });
       }
     }
     return deps;
@@ -416,7 +435,7 @@ function extractLinePackageList(
 ): ParsedManifestDep[] {
   const out: ParsedManifestDep[] = [];
   for (const rawLine of content.split(/\r?\n/)) {
-    const trimmed = rawLine.replace(/#.*$/, "").trim();
+    const trimmed = stripLineComment(rawLine, "#").trim();
     if (!trimmed) continue;
     const parts = trimmed.split(sepRegex);
     if (parts[0]) {
@@ -516,8 +535,10 @@ export function extractPhase10Dependencies(
         }
         if (inPkgs && trimmed.startsWith("-")) {
           const item = trimmed.slice(1).trim();
-          const m = item.match(/^([A-Za-z0-9_+.-]+?)(?:-([0-9][A-Za-z0-9._-]*))?$/);
-          if (m?.[1]) deps.push({ ecosystem: "dnf", name: m[1], version: m[2] || "latest" });
+          const parsed = splitVersionSuffix(item);
+          if (parsed) {
+            deps.push({ ecosystem: "dnf", name: parsed.name, version: parsed.version });
+          }
         }
       }
       return deps;
@@ -527,14 +548,23 @@ export function extractPhase10Dependencies(
 
   if (ecosystem === "pacman") {
     if (fileName === "pkgbuild" || /^depends\s*=\s*\(/m.test(content)) {
-      for (const blockMatch of content.matchAll(
-        /(?:^|\n)(?:depends|makedepends)\s*=\s*\(([^)]*)\)/g,
-      )) {
-        for (const item of blockMatch[1].matchAll(
-          /["']([A-Za-z0-9_@.+_-]+?)(?:(?:>=|<=|=)([^"']+))?["']/g,
-        )) {
-          if (item[1]) {
-            deps.push({ ecosystem: "pacman", name: item[1], version: item[2] || "latest" });
+      for (const blockMatch of content.matchAll(/^(?:depends|makedepends)[ \t]*=[ \t]*\(/gm)) {
+        if (blockMatch.index === undefined) continue;
+        const openIdx = blockMatch.index + blockMatch[0].length - 1;
+        const closeIdx = findBalancedDelimiterEnd(content, openIdx, "(", ")");
+        if (closeIdx === -1) continue;
+        const inner = content.slice(openIdx + 1, closeIdx);
+        for (const item of inner.matchAll(/["']([^"']+)["']/g)) {
+          const tok = item[1];
+          if (!tok) continue;
+          const opIdx = [">=", "<=", "="]
+            .map((op) => ({ op, idx: tok.indexOf(op) }))
+            .filter((entry) => entry.idx !== -1)
+            .sort((a, b) => a.idx - b.idx)[0];
+          const pkgName = (opIdx ? tok.slice(0, opIdx.idx) : tok).trim();
+          const pkgVer = (opIdx ? tok.slice(opIdx.idx + opIdx.op.length) : "latest").trim();
+          if (/^[A-Za-z0-9_@.+_-]+$/.test(pkgName)) {
+            deps.push({ ecosystem: "pacman", name: pkgName, version: pkgVer || "latest" });
           }
         }
       }

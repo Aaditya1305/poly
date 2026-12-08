@@ -3,6 +3,7 @@ import {
   ResilientHttpClient,
   resolveProxyForUrl,
 } from "../network/resilient-http.js";
+import { trimTrailingSlashes } from "../strings.js";
 import { assertSecureRemoteUrl } from "./oidc.js";
 import type {
   CachePurgeResult,
@@ -53,10 +54,10 @@ export class PolyCloudClient {
   public lastError?: PolyCloudError;
 
   constructor(options: PolyCloudClientOptions) {
-    this.apiUrl = options.apiUrl.replace(/\/+$/, "");
+    this.apiUrl = trimTrailingSlashes(options.apiUrl);
     assertSecureRemoteUrl(this.apiUrl, options.allowInsecureHttp);
     this.failoverUrls = (options.failoverUrls || []).map((u) => {
-      const normalized = u.replace(/\/+$/, "");
+      const normalized = trimTrailingSlashes(u);
       assertSecureRemoteUrl(normalized, options.allowInsecureHttp);
       return normalized;
     });
