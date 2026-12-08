@@ -1,3 +1,5 @@
+import type { Ecosystem } from "../types.js";
+
 export type SandboxMode = "strict" | "neutralize" | "warn" | "off";
 
 export type LifecycleHook =
@@ -5,7 +7,11 @@ export type LifecycleHook =
   | "install"
   | "postinstall"
   | "prepublish"
-  | "prepublishOnly";
+  | "prepublishOnly"
+  | "sdist-setup"
+  | "build.rs"
+  | "extconf"
+  | "native-extension";
 
 export interface DetectedScript {
   hook: LifecycleHook;
@@ -17,6 +23,7 @@ export interface DetectedScript {
 export interface SandboxScanResult {
   safe: boolean;
   package: string;
+  ecosystem?: Ecosystem;
   scripts: DetectedScript[];
   blocked: boolean;
   neutralized: boolean;

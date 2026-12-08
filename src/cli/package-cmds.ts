@@ -266,14 +266,53 @@ export async function runPackageCommand(ctx: CliContext): Promise<boolean> {
       const { PolyDispatcher } = await import("../dispatcher/index.js");
       const { writeCompositeLockfile } = await import("../workspace/index.js");
       const dispatcher = new PolyDispatcher();
+      const updateOptions = {
+        all: isAll,
+        silent: isSilent || isAgent,
+        cwd,
+        sandbox: isSandbox,
+        allowScripts,
+        allowUntested,
+        agent: isAgent,
+      };
+      const results = [];
       if (positionalArgs.length > 0) {
         for (const pkg of positionalArgs) {
-          await dispatcher.update(pkg, { silent: isSilent, cwd });
+          const updated = await dispatcher.update(pkg, updateOptions);
+          for (const res of updated) {
+            results.push({
+              package: pkg,
+              engine: res.engine,
+              durationMs: res.durationMs,
+              success: res.exitCode === 0,
+            });
+          }
         }
       } else {
-        await dispatcher.update(undefined, { all: isAll, silent: isSilent, cwd });
+        const updated = await dispatcher.update(undefined, updateOptions);
+        for (const res of updated) {
+          results.push({
+            engine: res.engine,
+            durationMs: res.durationMs,
+            success: res.exitCode === 0,
+          });
+        }
       }
       writeCompositeLockfile(cwd);
+
+      if (isAgent || isJson) {
+        console.log(
+          JSON.stringify({
+            status: "success",
+            action: "update",
+            packages: positionalArgs,
+            all: isAll,
+            sandboxed: isSandbox,
+            lockfile_updated: true,
+            results,
+          }),
+        );
+      }
       return true;
     }
 

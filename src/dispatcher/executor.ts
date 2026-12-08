@@ -3,8 +3,7 @@ import type { BaseEngine } from "../engines/base.js";
 import { engineRegistry } from "../engines/registry.js";
 import { formatPackageName, parsePackageSpec } from "../purl/parser.js";
 import { RegistryRouter } from "../registry/index.js";
-import { evaluateSandboxGate, injectSandboxFlags } from "../sandbox/index.js";
-import { enforcePackageFirewall } from "../security/index.js";
+import { enforcePreInstallSecurityGate, injectSandboxFlags } from "../sandbox/index.js";
 import type { Ecosystem, ExecutionResult, PackageSpec } from "../types.js";
 import { promptDisambiguation } from "../ui/prompt.js";
 import { logExecutionPlan, logInfo, logSuccess } from "../ui/reporter.js";
@@ -23,6 +22,30 @@ export interface DispatcherOptions {
 export class PolyDispatcher {
   private registryRouter = new RegistryRouter();
 
+  private async runPreInstallGate(
+    pkg: PackageSpec,
+    cwd: string,
+    options?: DispatcherOptions,
+  ): Promise<void> {
+    const isSandboxed = options?.sandbox || options?.agent || false;
+    await enforcePreInstallSecurityGate(pkg, {
+      cwd,
+      sandbox: isSandboxed,
+      allowScripts: options?.allowScripts,
+      allowUntested: options?.allowUntested,
+      onRollback: (reason) => {
+        if (!options?.silent && !options?.agent) {
+          logInfo(`[firewall] ${reason} (pass --allow-untested to bypass)`);
+        }
+      },
+      onSandboxNotice: (scan) => {
+        if (!options?.silent && !options?.agent && scan.details) {
+          logInfo(`[sandbox] ${scan.details}`);
+        }
+      },
+    });
+  }
+
   /**
    * Resolves ecosystem and adds a package using the native manager
    */
@@ -36,33 +59,9 @@ export class PolyDispatcher {
       pkg.ecosystem = await this.resolveEcosystemForPackage(fullPkgName, cwd, options?.agent);
     }
 
-    // 2. Pre-flight Live Supply-Chain & License Firewall
-    const firewallResult = await enforcePackageFirewall(pkg, {
-      allowUntested: options?.allowUntested,
-      cwd,
-    });
-    if (firewallResult.rollbackOccurred) {
-      pkg.version = firewallResult.effectiveVersion;
-      if (!options?.silent && !options?.agent) {
-        logInfo(`[firewall] ${firewallResult.rollbackReason} (pass --allow-untested to bypass)`);
-      }
-    }
-
-    // 3. Pre-flight Supply-Chain Sandbox Check
+    // 2. Unified Pre-flight Firewall & Sandbox Security Gate
+    await this.runPreInstallGate(pkg, cwd, options);
     const isSandboxed = options?.sandbox || options?.agent || false;
-    if (isSandboxed) {
-      const gate = await evaluateSandboxGate(pkg, {
-        enabled: true,
-        allowScripts: options?.allowScripts,
-      });
-      if (gate.blocked) {
-        throw new Error(
-          `[SECURITY GATE] Package '${fullPkgName}' was blocked by Poly supply-chain sandbox.\n` +
-            `Reason: ${gate.details}\n` +
-            `Remediation: ${gate.remediation}`,
-        );
-      }
-    }
 
     // 3. Select native engine (lazy-loading only the needed ecosystem adapter)
     await engineRegistry.ensureLoaded(pkg.ecosystem);
@@ -216,6 +215,9 @@ export class PolyDispatcher {
       if (!pkg.ecosystem) {
         pkg.ecosystem = await this.resolveEcosystemForPackage(fullPkgName, cwd, options?.agent);
       }
+
+      // Unified Pre-flight Firewall & Sandbox Security Gate
+      await this.runPreInstallGate(pkg, cwd, options);
 
       await engineRegistry.ensureLoaded(pkg.ecosystem);
       const engine = this.getEngineForEcosystem(pkg.ecosystem, cwd);
