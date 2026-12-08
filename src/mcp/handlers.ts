@@ -14,9 +14,9 @@ import { PolyDoctor } from "../doctor/index.js";
 import { parsePackageSpec } from "../purl/index.js";
 import type { Ecosystem } from "../types.js";
 import {
-  WorkspaceDispatcher,
   resolveWorkspaceMembers,
   verifyCompositeLockfile,
+  WorkspaceDispatcher,
   writeCompositeLockfile,
 } from "../workspace/index.js";
 import type { McpToolCallResult } from "./types.js";

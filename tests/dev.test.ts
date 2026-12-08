@@ -6,9 +6,9 @@ import test from "node:test";
 import { parseSimplePolyToml } from "../src/workspace/config.js";
 import {
   DevMatrixSession,
-  WorkspaceRunner,
   findMatchingMember,
   terminateProcessTree,
+  WorkspaceRunner,
 } from "../src/workspace/runner.js";
 
 test("Cross-Service Dev Matrix - Configuration Parsing", async (t) => {

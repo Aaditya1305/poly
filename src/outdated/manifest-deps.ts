@@ -65,7 +65,7 @@ export function extractDeclaredDependencies(
           continue;
         }
         if (inDeps) {
-          const match = trimmed.match(/"([a-zA-Z0-9_\-\.]+)(?:[><=~^!]+([^",]+))?"/);
+          const match = trimmed.match(/"([a-zA-Z0-9_\-.]+)(?:[><=~^!]+([^",]+))?"/);
           if (match) {
             deps.push({
               name: match[1],

@@ -4,7 +4,7 @@ import type { Ecosystem } from "../types.js";
 import { resolveWorkspaceMembers } from "../workspace/config.js";
 import { readCompositeLockfile } from "../workspace/lockfile.js";
 import { OsvClient } from "./osv.js";
-import type { AuditFinding, AuditReport, VulnerabilitySeverity } from "./types.js";
+import type { AuditReport, VulnerabilitySeverity } from "./types.js";
 
 const SEVERITY_RANKS: Record<VulnerabilitySeverity, number> = {
   LOW: 1,

@@ -257,7 +257,7 @@ export async function verifyOidcJwt(
           : keys.find((k) => k.use === "sig") || keys[0];
         if (jwk) {
           keyObj = crypto.createPublicKey({
-            key: jwk as unknown as crypto.JsonWebKey,
+            key: jwk as unknown as crypto.JsonWebKeyInput["key"],
             format: "jwk",
           });
         }

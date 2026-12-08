@@ -1,4 +1,4 @@
-import { type EngineAdapter, defineDeclarativeAdapter } from "./declarative.js";
+import { defineDeclarativeAdapter, type EngineAdapter } from "./declarative.js";
 import { applyManifestTransform } from "./mutators/file-helpers.js";
 import { splitOwnerRepo } from "./mutators/phase7.js";
 import { mutateBazelModule, mutateFlakeNix, mutateGuixManifest } from "./mutators/phase9.js";

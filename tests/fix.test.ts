@@ -56,7 +56,7 @@ test("SecurityAutoHealer - Manifest Patching & Remediation", async (t) => {
     fs.writeFileSync(pkgJsonPath, originalContent);
 
     const healer = new SecurityAutoHealer();
-    const report = await healer.fix(tmpDir, { dryRun: true });
+    const _report = await healer.fix(tmpDir, { dryRun: true });
 
     const currentContent = fs.readFileSync(pkgJsonPath, "utf-8");
     assert.equal(currentContent.trim(), originalContent.trim());

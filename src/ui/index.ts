@@ -1,2 +1,2 @@
 export { promptDisambiguation } from "./prompt.js";
-export { logHeader, logSuccess, logError, logExecutionPlan } from "./reporter.js";
+export { logError, logExecutionPlan, logHeader, logSuccess } from "./reporter.js";

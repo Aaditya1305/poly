@@ -27,6 +27,15 @@ for (const adapter of [
 }
 
 export {
+  BACKEND_MOBILE_ADAPTERS,
+  composerAdapter,
+  gemAdapter,
+  nugetAdapter,
+  pubAdapter,
+} from "./backend-mobile.js";
+
+export { BaseEngine } from "./base.js";
+export {
   CORE_ADAPTERS,
   cargoAdapter,
   condaAdapter,
@@ -35,15 +44,6 @@ export {
   npmAdapter,
   pypiAdapter,
 } from "./core.js";
-
-export { BaseEngine } from "./base.js";
-export {
-  BACKEND_MOBILE_ADAPTERS,
-  composerAdapter,
-  gemAdapter,
-  nugetAdapter,
-  pubAdapter,
-} from "./backend-mobile.js";
 export {
   CPP_JULIA_ADAPTERS,
   conanAdapter,
@@ -59,28 +59,19 @@ export {
   syncCustomEnginesInDir,
 } from "./custom.js";
 export {
+  type DeclarativeCommandSpec,
   DeclarativeEngine,
   defineDeclarativeAdapter,
-  type DeclarativeCommandSpec,
   type EngineAdapter,
 } from "./declarative.js";
 export { GoEngine } from "./go.js";
 export {
-  LONGTAIL_ADAPTERS,
   cpanAdapter,
   cranAdapter,
   hackageAdapter,
+  LONGTAIL_ADAPTERS,
   luarocksAdapter,
 } from "./longtail.js";
-export {
-  PHASE6_ADAPTERS,
-  bioconductorAdapter,
-  expoAdapter,
-  mcpAdapter,
-  openvsxAdapter,
-  stackageAdapter,
-  vscodeAdapter,
-} from "./phase6.js";
 export {
   ensureGradleRepository,
   ensurePomRepository,
@@ -88,6 +79,8 @@ export {
   type JvmExternalRepoKind,
 } from "./mutators/jvm.js";
 export {
+  type ExpoCompatibilityIssue,
+  type ExpoCompatibilityReport,
   formatBioconductorInstallScript,
   inspectExpoCompatibility,
   mutateBioconductorDescription,
@@ -97,22 +90,7 @@ export {
   mutateVscodeExtensionsJson,
   normalizeExtensionId,
   normalizeMcpServerName,
-  type ExpoCompatibilityIssue,
-  type ExpoCompatibilityReport,
 } from "./mutators/phase6.js";
-export {
-  PHASE7_ADAPTERS,
-  clojarsAdapter,
-  dubAdapter,
-  elmAdapter,
-  fpmAdapter,
-  haxelibAdapter,
-  nimbleAdapter,
-  opamAdapter,
-  pursuitAdapter,
-  shardsAdapter,
-  zigAdapter,
-} from "./phase7.js";
 export {
   mutateClojureDepsEdn,
   mutateDubManifest,
@@ -132,15 +110,6 @@ export {
   type ZigZonMetadata,
 } from "./mutators/phase7.js";
 export {
-  PHASE8_ADAPTERS,
-  ansibleAdapter,
-  dockerAdapter,
-  godotAdapter,
-  helmAdapter,
-  openupmAdapter,
-  terraformAdapter,
-} from "./phase8.js";
-export {
   fetchOciManifestDigest,
   mutateAnsibleRequirementsYaml,
   mutateChartYaml,
@@ -149,36 +118,18 @@ export {
   mutateGodotManifest,
   mutateTerraformHcl,
   mutateUnityManifestJson,
+  type OciImageRef,
   parseOciImageRef,
   parseTerraformLockHcl,
-  type OciImageRef,
   type TerraformProviderLock,
 } from "./mutators/phase8.js";
 export {
-  PHASE9_ADAPTERS,
-  bcrAdapter,
-  guixAdapter,
-  nixAdapter,
-} from "./phase9.js";
-export {
+  type FlakeLockInputNode,
   mutateBazelModule,
   mutateFlakeNix,
   mutateGuixManifest,
   parseFlakeLock,
-  type FlakeLockInputNode,
 } from "./mutators/phase9.js";
-export {
-  PHASE10_ADAPTERS,
-  apkAdapter,
-  aptAdapter,
-  chocolateyAdapter,
-  dnfAdapter,
-  homebrewAdapter,
-  macportsAdapter,
-  pacmanAdapter,
-  scoopAdapter,
-  wingetAdapter,
-} from "./phase10.js";
 export {
   mutateApkManifest,
   mutateAptfile,
@@ -190,8 +141,57 @@ export {
   mutateScoopfileJson,
   mutateWingetManifest,
 } from "./mutators/phase10.js";
-export { NodeEngine, type NodeCli } from "./node.js";
-export { PythonEngine, type PythonCli } from "./python.js";
+export { type NodeCli, NodeEngine } from "./node.js";
+export {
+  bioconductorAdapter,
+  expoAdapter,
+  mcpAdapter,
+  openvsxAdapter,
+  PHASE6_ADAPTERS,
+  stackageAdapter,
+  vscodeAdapter,
+} from "./phase6.js";
+export {
+  clojarsAdapter,
+  dubAdapter,
+  elmAdapter,
+  fpmAdapter,
+  haxelibAdapter,
+  nimbleAdapter,
+  opamAdapter,
+  PHASE7_ADAPTERS,
+  pursuitAdapter,
+  shardsAdapter,
+  zigAdapter,
+} from "./phase7.js";
+export {
+  ansibleAdapter,
+  dockerAdapter,
+  godotAdapter,
+  helmAdapter,
+  openupmAdapter,
+  PHASE8_ADAPTERS,
+  terraformAdapter,
+} from "./phase8.js";
+export {
+  bcrAdapter,
+  guixAdapter,
+  nixAdapter,
+  PHASE9_ADAPTERS,
+} from "./phase9.js";
+export {
+  apkAdapter,
+  aptAdapter,
+  chocolateyAdapter,
+  dnfAdapter,
+  homebrewAdapter,
+  macportsAdapter,
+  PHASE10_ADAPTERS,
+  pacmanAdapter,
+  scoopAdapter,
+  wingetAdapter,
+} from "./phase10.js";
+export { type PythonCli, PythonEngine } from "./python.js";
 export {
   EngineRegistry,
   engineRegistry,
@@ -199,7 +199,6 @@ export {
 } from "./registry.js";
 export { RustEngine } from "./rust.js";
 export {
-  TIER2_MANIFEST_ADAPTERS,
   carthageAdapter,
   cocoapodsAdapter,
   gradleAdapter,
@@ -208,4 +207,5 @@ export {
   rebar3Adapter,
   sbtAdapter,
   swiftAdapter,
+  TIER2_MANIFEST_ADAPTERS,
 } from "./tier2-manifest.js";

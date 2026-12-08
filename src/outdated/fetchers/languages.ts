@@ -1,8 +1,8 @@
 import {
-  type OutdatedFetchOptions,
   cachedJsonLookup,
   cachedLatestLookup,
   cachedTextLookup,
+  type OutdatedFetchOptions,
   queryRegistry,
 } from "./shared.js";
 

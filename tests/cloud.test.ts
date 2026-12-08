@@ -6,7 +6,6 @@ import path from "node:path";
 import test from "node:test";
 import { RemoteCloudAdapter } from "../src/cache/remote.js";
 import {
-  PolyCloudClient,
   deleteUserConfig,
   formatBytes,
   formatDuration,
@@ -181,7 +180,7 @@ test("PolyCloudClient & CLI Commands with Simulated Poly Cloud Server", async (t
 
     if (req.method === "GET" && url.pathname.includes("/stats")) {
       const auth = req.headers.authorization;
-      if (!auth || !auth.startsWith("Bearer valid_token")) {
+      if (!auth?.startsWith("Bearer valid_token")) {
         res.writeHead(401, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
         return;

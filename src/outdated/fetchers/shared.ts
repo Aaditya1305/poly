@@ -1,6 +1,6 @@
 import {
-  type RegistryRequestOptions,
   fetchFromRegistry,
+  type RegistryRequestOptions,
   resolveRegistryTarget,
 } from "../../registry/http-client.js";
 import type { Ecosystem } from "../../types.js";

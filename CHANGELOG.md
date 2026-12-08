@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.7.2] - 2026-12-08
 
 ### Added
+
 - **Multi-Ecosystem Pre-Install Security Gate & Sandbox Scanning**: Expanded `evaluateSandboxGate` beyond npm to inspect PyPI `sdist` (`setup.py` / source-only releases), Cargo `lib_links` / `build.rs` C-FFI hooks, and RubyGems native `extconf` extensions, wired alongside `SupplyChainFirewall` across both `poly add` and `poly update`.
 - **Incremental Polyglot Task-Output Caching (`poly run`)**: Keyed task outputs and captured logs in `src/cache/` by member source hashes, `poly.lock`, and transitive upstream dependency graphs (`--no-cache`, local disk, and `poly-cloud-api` replay).
 - **`poly doctor --fix`, `poly setup-mcp` & `poly init --mcp`**: Interactive and automated platform remediation for missing toolchains (`uv`, `pnpm`, `rustup`, `go`, `poly.lock` drift reconciliation) plus 1-command MCP wiring for Claude Code, Claude Desktop, Cursor, Windsurf, Cline, GitHub Copilot, OpenAI Codex, and Antigravity.
@@ -15,11 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.7.1] - 2026-12-07
 
 ### Changed
+
 - **Modularization & Security Hardening**: Split CLI, outdated fetchers, workspace extractors, and registry HTTP helpers; hardened keychain/OIDC auth, firewall SPDX allowlist/quarantine enforcement, and MCP workspace boundary containment; added CodeQL, OpenSSF Scorecard, OSV/Gitleaks CI workflows, Dependabot, and SHA-pinned Actions.
 
 ## [0.7.0] - 2026-12-07
 
 ### Added
+
 - **60 Built-in Ecosystems across Phases 6–10** (all lazy-loaded with zero external runtime dependencies):
   - **Phase 6 (Editor Marketplaces, MCP & Data/Android Feeds)**: `vscode`, `openvsx`, `mcp`, `bioconductor`, `stackage` (`stack.yaml`), `expo` (SDK <-> React Native compatibility checker + `app.json`/`app.config.*`), plus Google Android Maven (`dl.google.com/dl/android/maven2`) and JitPack (`jitpack.io`) inside Maven/Gradle mutators and outdated checks.
   - **Phase 7 (Remaining Languages & Compilers)**: `nimble`, `opam`, `dub` (`dub.json` & `dub.sdl`), `shards`, `haxelib`, `fpm`, `zig` (`build.zig.zon` ZON AST mutator + `.fingerprint` tracking), `clojars` (`deps.edn` & `project.clj`), `elm` (`elm.json` exact version map), and `pursuit` (`spago.yaml`).
@@ -31,10 +34,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.6.3] - 2026-12-06
 
 ### Added
+
 - Phase 5 long-tail scripting engines (`hackage`, `cran`, `cpan`, `luarocks`), custom `[engines.custom.*]` plugin loader, lazy adapter loading, `doctor --json` toolchain tests, and `poly-mcp` JSON-RPC examples.
 - `badges/built-with-poly.svg` badge and feature comparison matrix in `README.md`.
 
 ## [0.6.2] - 2026-11-24
 
 ### Added
+
 - Polyglot dependency orchestration (`npm`/`pnpm`/`bun`, PyPI/`uv`, Cargo, Go Modules), deterministic `poly.lock`, OSV vulnerability auditing + SARIF export, `--agent` compact JSON mode, and Winget / Homebrew / Scoop / PyPI distribution.

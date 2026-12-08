@@ -110,7 +110,7 @@ export function getGitChangedFiles(workspaceDir: string, baseRef = "origin/main"
  * Returns a map of member relativeDir -> Set of relativeDirs it depends upon.
  */
 export function buildWorkspaceDependencyGraph(
-  workspaceDir: string,
+  _workspaceDir: string,
   members: ResolvedMember[],
 ): Map<string, Set<string>> {
   const graph = new Map<string, Set<string>>();

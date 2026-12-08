@@ -3,6 +3,7 @@
 This repository is managed by **Poly** (`poly`), the universal polyglot package manager and orchestrator supporting **60 built-in ecosystems** across Languages, Containers, IaC, Reproducible Builds, Editors, MCP Registries, Game Engines, and OS Package Managers.
 
 ## Critical Rules for Autonomous Coding Agents:
+
 1. **Never guess or invoke native package managers directly**:
    - ❌ Do NOT run `npm install`, `pnpm add`, `yarn add`, `pip install`, `uv add`, `cargo add`, or raw container/IaC package writes in subdirectories.
    - ✔ ALWAYS use `poly add --agent`, `poly remove`, and `poly sync`.

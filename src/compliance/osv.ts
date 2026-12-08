@@ -23,10 +23,6 @@ interface OsvQueryItem {
   version?: string;
 }
 
-interface OsvBatchRequest {
-  queries: OsvQueryItem[];
-}
-
 interface OsvVulnRecord {
   id: string;
   summary?: string;

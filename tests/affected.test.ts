@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test, { describe } from "node:test";
 import {
-  GLOBAL_TRIGGER_PATTERNS,
   buildWorkspaceDependencyGraph,
+  GLOBAL_TRIGGER_PATTERNS,
   getGitChangedFiles,
   resolveAffectedMembers,
 } from "../src/workspace/affected.js";

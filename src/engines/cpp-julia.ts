@@ -1,5 +1,5 @@
 import type { PackageSpec } from "../types.js";
-import { type EngineAdapter, defineDeclarativeAdapter } from "./declarative.js";
+import { defineDeclarativeAdapter, type EngineAdapter } from "./declarative.js";
 
 function formatConanTarget(pkg: PackageSpec): string {
   const fullName = pkg.namespace ? `${pkg.namespace}/${pkg.name}` : pkg.name;

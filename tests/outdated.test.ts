@@ -11,7 +11,7 @@ import {
 import { formatOutdatedReport, isColorEnabled, stripAnsi } from "../src/outdated/formatter.js";
 import { cleanVersion, compareSemver, parseSemver } from "../src/outdated/semver.js";
 import type { OutdatedScanReport } from "../src/outdated/types.js";
-import { executeBatchUpgrade, patchManifestVersion } from "../src/outdated/upgrader.js";
+import { patchManifestVersion } from "../src/outdated/upgrader.js";
 
 test("Outdated Intelligence - Semver Parsing & Comparison", async (t) => {
   await t.test("cleanVersion strips prefixes properly", () => {

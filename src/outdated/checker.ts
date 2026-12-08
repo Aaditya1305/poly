@@ -55,8 +55,8 @@ import {
   fetchVsCodeLatest,
   fetchWingetLatest,
 } from "./fetchers/platforms.js";
-import { type OutdatedFetchOptions, clearOutdatedRegistryCache } from "./fetchers/shared.js";
-import { type RawDependencyRef, extractDeclaredDependencies } from "./manifest-deps.js";
+import { clearOutdatedRegistryCache, type OutdatedFetchOptions } from "./fetchers/shared.js";
+import { extractDeclaredDependencies, type RawDependencyRef } from "./manifest-deps.js";
 import { compareSemver } from "./semver.js";
 import type { OutdatedDependency, OutdatedScanReport } from "./types.js";
 

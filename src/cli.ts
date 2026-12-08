@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { HELP_TEXT, VERSION, handleCliError, parseCliContext } from "./cli/helpers.js";
+import { HELP_TEXT, handleCliError, parseCliContext, VERSION } from "./cli/helpers.js";
 
 const PACKAGE_COMMANDS = new Set([
   "add",

@@ -82,7 +82,7 @@ test("Dispatcher - Preserves scoped @org/pkg in sandbox gate and injectSandboxFl
 
     // Verify allowScripts with scoped package bypasses sandbox block and --ignore-scripts
     let capturedArgs: string[] = [];
-    // @ts-ignore - stubbing private getEngineForEcosystem for isolated unit test
+    // @ts-expect-error - stubbing private getEngineForEcosystem for isolated unit test
     dispatcher.getEngineForEcosystem = () => ({
       name: "node",
       getEffectiveCli: () => "npm",

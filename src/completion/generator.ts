@@ -220,47 +220,47 @@ _poly_completions() {
     local commands="${cmdNames}"
     local flags="${flagNames}"
 
-    if [ "\$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=( $(compgen -W "\$commands \$flags" -- "\$cur") )
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "$commands $flags" -- "$cur") )
         return 0
     fi
 
-    case "\$prev" in
+    case "$prev" in
         completion)
-            COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "$cur") )
             return 0
             ;;
         which)
-            COMPREPLY=( $(compgen -W "npm pypi cargo go" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "npm pypi cargo go" -- "$cur") )
             return 0
             ;;
         run)
             local tasks
             tasks=$(poly __complete run 2>/dev/null)
-            COMPREPLY=( $(compgen -W "\$tasks" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "$tasks" -- "$cur") )
             return 0
             ;;
         --filter)
             local members
             members=$(poly __complete filter 2>/dev/null)
-            COMPREPLY=( $(compgen -W "\$members" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "$members" -- "$cur") )
             return 0
             ;;
         mcp)
-            COMPREPLY=( $(compgen -W "install --config" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "install --config" -- "$cur") )
             return 0
             ;;
         init)
-            COMPREPLY=( $(compgen -W "--ide cursor claude all" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "--ide cursor claude all" -- "$cur") )
             return 0
             ;;
         cache)
-            COMPREPLY=( $(compgen -W "save restore clean status purge" -- "\$cur") )
+            COMPREPLY=( $(compgen -W "save restore clean status purge" -- "$cur") )
             return 0
             ;;
         *)
-            if [[ "\$cur" == -* ]]; then
-                COMPREPLY=( $(compgen -W "\$flags" -- "\$cur") )
+            if [[ "$cur" == -* ]]; then
+                COMPREPLY=( $(compgen -W "$flags" -- "$cur") )
                 return 0
             fi
             ;;
@@ -294,12 +294,12 @@ ${zshEntries}
         '1: :->command' \\
         '*: :->args'
 
-    case \$state in
+    case $state in
         command)
             _describe 'poly command' commands
             ;;
         args)
-            case \$words[2] in
+            case $words[2] in
                 completion)
                     _values 'shell' bash zsh fish powershell
                     ;;
@@ -308,7 +308,7 @@ ${zshEntries}
                     ;;
                 run)
                     local -a tasks
-                    tasks=(\${(f)"\$(poly __complete run 2>/dev/null)"})
+                    tasks=(\${(f)"$(poly __complete run 2>/dev/null)"})
                     _describe 'workspace tasks' tasks
                     ;;
                 mcp)
@@ -322,7 +322,7 @@ ${zshEntries}
     esac
 }
 
-_poly "\$@"
+_poly "$@"
 `;
 }
 
@@ -372,53 +372,53 @@ function generatePowerShellCompletion(): string {
   ).join(",\n");
 
   return `# ⚡ Poly PowerShell Tab Completion
-# Add to \$PROFILE:
+# Add to $PROFILE:
 # poly completion powershell | Out-String | Invoke-Expression
 
 Register-ArgumentCompleter -Native -CommandName poly -ScriptBlock {
-    param(\$wordToComplete, \$commandAst, \$cursorPosition)
+    param($wordToComplete, $commandAst, $cursorPosition)
 
-    \$elements = \$commandAst.CommandElements
-    \$commandCount = \$elements.Count
+    $elements = $commandAst.CommandElements
+    $commandCount = $elements.Count
 
-    if (\$commandCount -le 2) {
-        \$commands = @(
+    if ($commandCount -le 2) {
+        $commands = @(
 ${psEntries}
         )
-        \$commands | Where-Object { \$_.CompletionText -like "\$wordToComplete*" }
+        $commands | Where-Object { $_.CompletionText -like "$wordToComplete*" }
         return
     }
 
-    \$subCommand = \$elements[1].Extent.Text.ToLower()
+    $subCommand = $elements[1].Extent.Text.ToLower()
 
-    switch (\$subCommand) {
+    switch ($subCommand) {
         "completion" {
             @("bash", "zsh", "fish", "powershell") |
-                Where-Object { \$_ -like "\$wordToComplete*" } |
-                ForEach-Object { [System.Management.Automation.CompletionResult]::new(\$_, \$_, "ParameterValue", "\$_ shell completion") }
+                Where-Object { $_ -like "$wordToComplete*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "$_ shell completion") }
         }
         "which" {
             @(${engineRegistry
               .listEcosystems()
               .map((e) => `"${e}"`)
               .join(", ")}) |
-                Where-Object { \$_ -like "\$wordToComplete*" } |
-                ForEach-Object { [System.Management.Automation.CompletionResult]::new(\$_, \$_, "ParameterValue", "Ecosystem package manager") }
+                Where-Object { $_ -like "$wordToComplete*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "Ecosystem package manager") }
         }
         "run" {
-            \$tasks = poly __complete run 2>\$null
-            \$tasks | Where-Object { \$_ -like "\$wordToComplete*" } |
-                ForEach-Object { [System.Management.Automation.CompletionResult]::new(\$_, \$_, "ParameterValue", "Task from poly.toml or package.json") }
+            $tasks = poly __complete run 2>$null
+            $tasks | Where-Object { $_ -like "$wordToComplete*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "Task from poly.toml or package.json") }
         }
         "cache" {
             @("save", "restore", "clean", "status", "purge") |
-                Where-Object { \$_ -like "\$wordToComplete*" } |
-                ForEach-Object { [System.Management.Automation.CompletionResult]::new(\$_, \$_, "ParameterValue", "Cache command") }
+                Where-Object { $_ -like "$wordToComplete*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "Cache command") }
         }
         "mcp" {
             @("install", "--config") |
-                Where-Object { \$_ -like "\$wordToComplete*" } |
-                ForEach-Object { [System.Management.Automation.CompletionResult]::new(\$_, \$_, "ParameterValue", "MCP option") }
+                Where-Object { $_ -like "$wordToComplete*" } |
+                ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, "ParameterValue", "MCP option") }
         }
     }
 }

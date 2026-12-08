@@ -39,7 +39,7 @@ export class PolicyEvaluator {
 
     try {
       const config = loadWorkspaceConfig(wsDir);
-      // @ts-ignore - dynamic policy table in poly.toml
+      // @ts-expect-error - dynamic policy table in poly.toml
       const policyTable = config?.policy as Record<string, unknown> | undefined;
       if (policyTable) {
         if (Array.isArray(policyTable.denied_licenses)) {

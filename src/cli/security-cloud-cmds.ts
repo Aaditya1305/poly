@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { VulnerabilitySeverity } from "../compliance/index.js";
-import { type CliContext, VERSION, runMcpSetupCli } from "./helpers.js";
+import { type CliContext, runMcpSetupCli, VERSION } from "./helpers.js";
 
 export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean> {
   const { logError, logHeader, logSuccess } = await import("../ui/reporter.js");

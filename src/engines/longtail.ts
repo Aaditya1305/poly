@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { EngineContext, PackageSpec } from "../types.js";
-import { type EngineAdapter, defineDeclarativeAdapter } from "./declarative.js";
+import type { EngineContext } from "../types.js";
+import { defineDeclarativeAdapter, type EngineAdapter } from "./declarative.js";
 
 function cleanVer(version?: string): string | undefined {
   return version?.replace(/^[~^>=<\s]+/, "").trim() || undefined;

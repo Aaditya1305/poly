@@ -4,12 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  WorkspaceDispatcher,
-  generateCompositeLockfile,
   parseSimplePolyToml,
   readCompositeLockfile,
   resolveWorkspaceMembers,
   verifyCompositeLockfile,
+  WorkspaceDispatcher,
   writeCompositeLockfile,
 } from "../src/workspace/index.js";
 

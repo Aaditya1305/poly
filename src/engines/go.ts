@@ -10,7 +10,7 @@ export class GoEngine extends BaseEngine {
     return { command: "go", args: ["get", target] };
   }
 
-  resolveRemoveArgs(pkg: PackageSpec): { command: string; args: string[] } {
+  resolveRemoveArgs(_pkg: PackageSpec): { command: string; args: string[] } {
     // In Go, remove is done by dropping references and running tidy
     return { command: "go", args: ["mod", "tidy"] };
   }

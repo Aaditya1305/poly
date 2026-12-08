@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { CustomEngineDefinition, PackageSpec, WorkspaceConfig } from "../types.js";
-import { type EngineAdapter, defineDeclarativeAdapter } from "./declarative.js";
+import { defineDeclarativeAdapter, type EngineAdapter } from "./declarative.js";
 import { engineRegistry } from "./registry.js";
 
 const LOADED_CONFIG_TIMESTAMPS = new Map<string, number>();

@@ -401,7 +401,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
           workspace: workspaceVal,
           json: isJson,
         });
-        if (!status || !status.healthy) process.exit(1);
+        if (!status?.healthy) process.exit(1);
       } else if (subCommand === "purge") {
         await handleCachePurge({
           branch: branchVal || customKey,

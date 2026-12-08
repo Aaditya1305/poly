@@ -128,7 +128,6 @@ url = "sparse+https://cargo.corp.internal/index/"
 
     assert.equal(config.npm?.url, "https://override.corp.internal");
 
-    // biome-ignore lint/performance/noDelete: test cleanup requires unsetting environment variable
     delete process.env.POLY_NPM_REGISTRY;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });

@@ -90,7 +90,7 @@ export class SecurityAutoHealer {
     }
 
     // Patch manifests
-    for (const [key, { finding, cveIds }] of fixableMap.entries()) {
+    for (const [, { finding, cveIds }] of fixableMap.entries()) {
       const fixedVer = finding.fixedVersion;
       if (!fixedVer) continue;
       let wasPatched = false;

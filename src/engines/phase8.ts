@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { EngineContext } from "../types.js";
-import { type EngineAdapter, defineDeclarativeAdapter } from "./declarative.js";
+import { defineDeclarativeAdapter, type EngineAdapter } from "./declarative.js";
 import { applyManifestTransform } from "./mutators/file-helpers.js";
 import {
   mutateAnsibleRequirementsYaml,

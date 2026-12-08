@@ -4,8 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  POLY_COMMANDS,
-  POLY_FLAGS,
   generateCompletionScript,
   resolveDynamicCompletions,
 } from "../src/completion/generator.js";

@@ -38,18 +38,18 @@ Switching cognitive context between `pnpm add`, `uv add`, `cargo add`, and `go g
 
 ## Supported Ecosystems (60 Built-in + Custom `poly.toml` Plugins)
 
-| Category | Built-in Ecosystems (`poly which <eco>`) | Key Manifests, Registries & Capabilities |
-| :--- | :--- | :--- |
-| **JS / TS & Mobile** | `npm`, `jsr`, `expo`, `swift`, `cocoapods`, `carthage` | `package.json`, `deno.json`, `app.json` / `app.config.*` (Expo SDK <-> RN checks), `Package.swift`, `Podfile`, `Cartfile` |
-| **Python & Data** | `pypi`, `conda`, `cran`, `bioconductor`, `julia` | `uv`/`pip`, `mamba`/`conda`, `DESCRIPTION`, `renv.lock`, `BiocManager`, `Project.toml` |
-| **Systems & Compiled** | `cargo`, `go`, `nuget`, `conan`, `vcpkg`, `meson`, `zig`, `nimble`, `opam`, `dub`, `fpm` | `Cargo.toml`, `go.mod`, `*.csproj`, `build.zig.zon` (ZON AST + `.fingerprint`), `*.nimble`, `*.opam`, `dub.json`/`dub.sdl`, `fpm.toml` |
-| **JVM & BEAM** | `maven`, `gradle`, `sbt`, `clojars`, `hex`, `rebar3` | `pom.xml`, `build.gradle(.kts)`, `libs.versions.toml` + **Google Android Maven** & **JitPack**, `deps.edn`/`project.clj`, `mix.exs` |
-| **Scripting & Functional** | `composer`, `gem`, `pub`, `cpan`, `luarocks`, `hackage`, `stackage`, `shards`, `haxelib`, `elm`, `pursuit` | `composer.json`, `Gemfile`, `pubspec.yaml`, `*.cabal`, `stack.yaml` (LTS/Nightly), `shard.yml`, `haxelib.json`, `elm.json`, `spago.yaml` |
-| **Editors & AI / MCP** | `vscode`, `openvsx`, `mcp` | `.vscode/extensions.json`, VS Code Marketplace Gallery, Open VSX, `server.json`, `.mcp.json`, Official MCP Registry |
-| **Containers & Cloud IaC** | `docker` (`oci`), `terraform` (`tofu`), `helm`, `ansible` | `Dockerfile` / `compose.yaml` (OCI v2 digest API), `*.tf` HCL / `.terraform.lock.hcl` (OpenTofu/Terraform), `Chart.yaml` / Artifact Hub, `requirements.yml` |
-| **Game Engines** | `openupm`, `godot` | Unity `Packages/manifest.json` (`package.openupm.com`), `project.godot` + `addons/*/plugin.cfg` (Godot Asset Library) |
-| **Reproducible Builds** | `bcr`, `nix`, `guix` | `MODULE.bazel` Starlark (`bcr.bazel.build`), `flake.nix` + `flake.lock` graph parser, `manifest.scm` / `channels.scm` |
-| **OS Package Managers** | `homebrew`, `macports`, `scoop`, `winget`, `chocolatey`, `apt`, `dnf`, `pacman`, `apk` | `Brewfile`, `Portfile`, `scoopfile.json`, `packages.winget`, `packages.config`, `Aptfile` (OSV Debian), `rpms.in.yaml` (OSV Red Hat), `PKGBUILD` / AUR RPC v5, `APKBUILD` (OSV Alpine) |
+| Category                   | Built-in Ecosystems (`poly which <eco>`)                                                                   | Key Manifests, Registries & Capabilities                                                                                                                                               |
+| :------------------------- | :--------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **JS / TS & Mobile**       | `npm`, `jsr`, `expo`, `swift`, `cocoapods`, `carthage`                                                     | `package.json`, `deno.json`, `app.json` / `app.config.*` (Expo SDK <-> RN checks), `Package.swift`, `Podfile`, `Cartfile`                                                              |
+| **Python & Data**          | `pypi`, `conda`, `cran`, `bioconductor`, `julia`                                                           | `uv`/`pip`, `mamba`/`conda`, `DESCRIPTION`, `renv.lock`, `BiocManager`, `Project.toml`                                                                                                 |
+| **Systems & Compiled**     | `cargo`, `go`, `nuget`, `conan`, `vcpkg`, `meson`, `zig`, `nimble`, `opam`, `dub`, `fpm`                   | `Cargo.toml`, `go.mod`, `*.csproj`, `build.zig.zon` (ZON AST + `.fingerprint`), `*.nimble`, `*.opam`, `dub.json`/`dub.sdl`, `fpm.toml`                                                 |
+| **JVM & BEAM**             | `maven`, `gradle`, `sbt`, `clojars`, `hex`, `rebar3`                                                       | `pom.xml`, `build.gradle(.kts)`, `libs.versions.toml` + **Google Android Maven** & **JitPack**, `deps.edn`/`project.clj`, `mix.exs`                                                    |
+| **Scripting & Functional** | `composer`, `gem`, `pub`, `cpan`, `luarocks`, `hackage`, `stackage`, `shards`, `haxelib`, `elm`, `pursuit` | `composer.json`, `Gemfile`, `pubspec.yaml`, `*.cabal`, `stack.yaml` (LTS/Nightly), `shard.yml`, `haxelib.json`, `elm.json`, `spago.yaml`                                               |
+| **Editors & AI / MCP**     | `vscode`, `openvsx`, `mcp`                                                                                 | `.vscode/extensions.json`, VS Code Marketplace Gallery, Open VSX, `server.json`, `.mcp.json`, Official MCP Registry                                                                    |
+| **Containers & Cloud IaC** | `docker` (`oci`), `terraform` (`tofu`), `helm`, `ansible`                                                  | `Dockerfile` / `compose.yaml` (OCI v2 digest API), `*.tf` HCL / `.terraform.lock.hcl` (OpenTofu/Terraform), `Chart.yaml` / Artifact Hub, `requirements.yml`                            |
+| **Game Engines**           | `openupm`, `godot`                                                                                         | Unity `Packages/manifest.json` (`package.openupm.com`), `project.godot` + `addons/*/plugin.cfg` (Godot Asset Library)                                                                  |
+| **Reproducible Builds**    | `bcr`, `nix`, `guix`                                                                                       | `MODULE.bazel` Starlark (`bcr.bazel.build`), `flake.nix` + `flake.lock` graph parser, `manifest.scm` / `channels.scm`                                                                  |
+| **OS Package Managers**    | `homebrew`, `macports`, `scoop`, `winget`, `chocolatey`, `apt`, `dnf`, `pacman`, `apk`                     | `Brewfile`, `Portfile`, `scoopfile.json`, `packages.winget`, `packages.config`, `Aptfile` (OSV Debian), `rpms.in.yaml` (OSV Red Hat), `PKGBUILD` / AUR RPC v5, `APKBUILD` (OSV Alpine) |
 
 ---
 
@@ -70,24 +70,27 @@ Switching cognitive context between `pnpm add`, `uv add`, `cargo add`, and `go g
 
 ## Why Poly vs Turborepo, Nx, & Bazel?
 
-| Capability | Poly (`@ritualdev-lab/poly`) | Turborepo | Nx | Bazel |
-| :--- | :---: | :---: | :---: | :---: |
-| **Native JS/TS + Python (`uv`) + Rust (`cargo`) + Go** | ✅ **Built-in (`poly.toml`)** | ⚠️ JS/TS primary | ⚠️ Community plugins | ✅ Polyglot (custom `BUILD` rules) |
-| **Configuration Overhead** | **1 small `poly.toml`** | `turbo.json` (JS-only) | `nx.json` + project configs | Heavy Starlark `BUILD.bazel` |
-| **Composite Cryptographic Lockfile (`poly.lock`)** | ✅ **SHA-256 Cross-Stack** | ❌ None | ❌ None | ✅ Hash-based |
-| **OSV Vulnerability Scan & Auto-Heal (`poly fix`)** | ✅ **Built-in (`SARIF` export)** | ❌ None | ⚠️ Limited | ❌ External tools |
-| **Structured JSON Agent Mode (`--agent`) + MCP** | ✅ **Native (~80% token savings)** | ❌ Verbose logs | ⚠️ Partial | ❌ None |
-| **Local Zero-Cloud Content Cache** | ✅ **Default** | ✅ Local | ✅ Local | ✅ Local |
+| Capability                                             |    Poly (`@ritualdev-lab/poly`)    |       Turborepo        |             Nx              |               Bazel                |
+| :----------------------------------------------------- | :--------------------------------: | :--------------------: | :-------------------------: | :--------------------------------: |
+| **Native JS/TS + Python (`uv`) + Rust (`cargo`) + Go** |   ✅ **Built-in (`poly.toml`)**    |    ⚠️ JS/TS primary    |    ⚠️ Community plugins     | ✅ Polyglot (custom `BUILD` rules) |
+| **Configuration Overhead**                             |      **1 small `poly.toml`**       | `turbo.json` (JS-only) | `nx.json` + project configs |    Heavy Starlark `BUILD.bazel`    |
+| **Composite Cryptographic Lockfile (`poly.lock`)**     |     ✅ **SHA-256 Cross-Stack**     |        ❌ None         |           ❌ None           |           ✅ Hash-based            |
+| **OSV Vulnerability Scan & Auto-Heal (`poly fix`)**    |  ✅ **Built-in (`SARIF` export)**  |        ❌ None         |         ⚠️ Limited          |         ❌ External tools          |
+| **Structured JSON Agent Mode (`--agent`) + MCP**       | ✅ **Native (~80% token savings)** |    ❌ Verbose logs     |         ⚠️ Partial          |              ❌ None               |
+| **Local Zero-Cloud Content Cache**                     |           ✅ **Default**           |        ✅ Local        |          ✅ Local           |              ✅ Local              |
 
 ## Frequently Asked Questions (FAQ)
 
 ### Does Poly replace `uv`, `pnpm`, or `cargo`?
+
 No. `poly` acts as a thin orchestration and security layer on top of your installed native package managers (`uv`, `pnpm`, `bun`, `cargo`, `go`), eliminating custom solver incompatibilities and lockfile corruption.
 
 ### How does `poly` help AI coding agents like Claude Code or Cursor?
+
 Passing `--agent` returns compact structured JSON instead of noisy multi-hundred-line package manager logs, enforces postinstall script sandboxing, and exposes unified `poly run <task>` targets across backend and frontend folders.
 
 ### Does Poly support remote CI caching?
+
 Yes. Local content-addressed caching is built in for free, and distributed remote caching (`poly login`, `poly cache status`) shares artifacts across GitHub Actions and team workstations.
 
 ### "Built with Poly" Badge
@@ -109,11 +112,13 @@ Show that your polyglot monorepo uses deterministic `poly` orchestration:
 ### Standalone 1-Line Installers (Recommended)
 
 #### Linux & macOS
+
 ```bash
 curl -fsSL https://poly.ritualdev.in/install.sh | sh
 ```
 
 #### Windows (PowerShell)
+
 ```powershell
 irm https://poly.ritualdev.in/install.ps1 | iex
 ```
@@ -123,17 +128,20 @@ irm https://poly.ritualdev.in/install.ps1 | iex
 ### Package Managers
 
 #### Homebrew (macOS & Linux)
+
 ```bash
 brew install RitualDev-Lab/tap/poly
 ```
 
 #### Scoop (Windows)
+
 ```powershell
 scoop bucket add ritualdev https://github.com/RitualDev-Lab/scoop-bucket
 scoop install poly
 ```
 
 #### npm / npx
+
 ```bash
 # Global install via npm
 npm install -g @ritualdev-lab/poly
@@ -150,15 +158,15 @@ Run the all-in-one **Poly Dependency Orchestrator** action directly from GitHub 
 - name: Cross-stack CVE security gate (with SARIF output)
   uses: RitualDev-Lab/poly@v0.7.1
   with:
-    command: 'audit'
-    fail-on: 'high'
-    format: 'sarif'
-    output-file: 'poly-security.sarif'
+    command: "audit"
+    fail-on: "high"
+    format: "sarif"
+    output-file: "poly-security.sarif"
 
 - name: Verify zero lockfile drift
   uses: RitualDev-Lab/poly@v0.7.1
   with:
-    command: 'lock --verify'
+    command: "lock --verify"
 ```
 
 Or install the standalone CLI across runner steps with [setup-poly](https://github.com/marketplace/actions/setup-poly):
@@ -167,7 +175,7 @@ Or install the standalone CLI across runner steps with [setup-poly](https://gith
 - name: Set up Poly
   uses: RitualDev-Lab/setup-poly@v1
   with:
-    version: 'latest'
+    version: "latest"
 
 - name: Sync dependencies & verify zero drift
   run: poly install --frozen
@@ -464,6 +472,7 @@ poly mcp --config
 ```
 
 # AI Machine-Readable Discovery Endpoints
+
 - `llms.txt` & `llms-full.txt` published in repo root and at [https://poly.ritualdev.in/llms-full.txt](https://poly.ritualdev.in/llms-full.txt)
 - Model Context Protocol (`poly-mcp` v0.7.0) exposes 14 structured tools (`poly_detect_workspace`, `poly_add_dependency`, `poly_audit_security`, etc.)
 
@@ -471,9 +480,9 @@ poly mcp --config
 
 Stop malicious code and legal liability **before bytes touch the disk**:
 
-* **24-Hour Quarantine Cooldown**: Automatically halts packages published `<24h` ago, preventing 95%+ of zero-day maintainer account takeovers on npm & PyPI.
-* **Auto-Rollback to Mature Release**: In `rollback` mode (default), Poly transparently pins to the latest verified release published `>=24h` ago.
-* **Pre-Execution License Gate**: Blocks copyleft licenses (GPL, AGPL, SSPL) before download, preventing developers and AI agents from contaminating closed-source codebases.
+- **24-Hour Quarantine Cooldown**: Automatically halts packages published `<24h` ago, preventing 95%+ of zero-day maintainer account takeovers on npm & PyPI.
+- **Auto-Rollback to Mature Release**: In `rollback` mode (default), Poly transparently pins to the latest verified release published `>=24h` ago.
+- **Pre-Execution License Gate**: Blocks copyleft licenses (GPL, AGPL, SSPL) before download, preventing developers and AI agents from contaminating closed-source codebases.
 
 ```bash
 # Pre-flight check package age, quarantine status, and license compliance
@@ -649,6 +658,7 @@ If you find this project valuable, consider supporting our open-source developme
 ---
 
 ## 🛡️ Community & Governance
+
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)

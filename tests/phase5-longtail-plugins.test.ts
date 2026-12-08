@@ -10,8 +10,8 @@ import { detectContexts } from "../src/detector/tree-walker.js";
 import { PolyDispatcher } from "../src/dispatcher/executor.js";
 import { PolyDoctor } from "../src/doctor/checker.js";
 import {
-  EngineRegistry,
   createCustomEngineAdapter,
+  EngineRegistry,
   engineRegistry,
   expandCommandTemplate,
 } from "../src/engines/index.js";

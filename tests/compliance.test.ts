@@ -6,9 +6,9 @@ import test from "node:test";
 import {
   type AuditReport,
   CrossStackAuditor,
+  generateSarifReport,
   LicenseAuditor,
   SbomGenerator,
-  generateSarifReport,
 } from "../src/compliance/index.js";
 import { writeCompositeLockfile } from "../src/workspace/lockfile.js";
 

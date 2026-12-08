@@ -27,7 +27,7 @@ body:
     attributes:
       label: Environment Info
       description: OS, runtime, and package versions.
-      placeholder: OS: Windows/Linux/macOS, Node/Python/Go version
+      placeholder: "OS: Windows/Linux/macOS, Node/Python/Go version"
     validations:
       required: true
   - type: textarea

@@ -3,13 +3,13 @@ name: Release Native Binaries
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (e.g. v0.5.1)'
+        description: "Release tag (e.g. v0.5.1)"
         required: false
-        default: ''
+        default: ""
 
 permissions: read-all
 
@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js & Verify Suite
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
 
@@ -47,19 +47,19 @@ jobs:
       - name: Compile Multi-Arch Native Executables
         run: |
           mkdir -p dist-bin release
-          
+
           echo "Building Linux x64..."
           bun build --compile --minify --target=bun-linux-x64 ./src/cli.ts --outfile dist-bin/poly-linux-x64
-          
+
           echo "Building Linux arm64..."
           bun build --compile --minify --target=bun-linux-arm64 ./src/cli.ts --outfile dist-bin/poly-linux-arm64
-          
+
           echo "Building macOS x64..."
           bun build --compile --minify --target=bun-darwin-x64 ./src/cli.ts --outfile dist-bin/poly-darwin-x64
-          
+
           echo "Building macOS arm64..."
           bun build --compile --minify --target=bun-darwin-arm64 ./src/cli.ts --outfile dist-bin/poly-darwin-arm64
-          
+
           echo "Building Windows x64..."
           bun build --compile --minify --target=bun-windows-x64 ./src/cli.ts --outfile dist-bin/poly-windows-x64.exe
 

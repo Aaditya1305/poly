@@ -1,6 +1,6 @@
 import { POLY_VERSION } from "../version.js";
 import { handleToolCall } from "./handlers.js";
-import { POLY_MCP_RESOURCES, handleResourceRead } from "./resources.js";
+import { handleResourceRead, POLY_MCP_RESOURCES } from "./resources.js";
 import { POLY_MCP_TOOLS } from "./tools.js";
 import type { JsonRpcRequest, JsonRpcResponse } from "./types.js";
 

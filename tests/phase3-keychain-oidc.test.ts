@@ -6,14 +6,14 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  KeychainError,
-  OsKeychainStore,
-  PolyCloudClient,
   buildOidcAuthorizeUrl,
   deleteUserConfig,
   generatePkcePair,
   handleOidcLogin,
+  KeychainError,
   loadUserConfig,
+  OsKeychainStore,
+  PolyCloudClient,
   resolveCloudConfig,
   saveUserConfig,
   verifyOidcJwt,
@@ -81,9 +81,7 @@ test("Phase 3 (poly): OS Keychain / DPAPI credential storage leaves no plaintext
           const resolved = resolveCloudConfig(undefined, cfgPath);
           assert.equal(resolved?.token, "poly_cloud_env_token_xyz");
         } finally {
-          // biome-ignore lint/performance/noDelete: env cleanup
           delete process.env.POLY_CLOUD_URL;
-          // biome-ignore lint/performance/noDelete: env cleanup
           delete process.env.POLY_CLOUD_TOKEN;
         }
 

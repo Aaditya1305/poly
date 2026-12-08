@@ -15,7 +15,7 @@ import {
   setupMcpClients,
 } from "../src/mcp/config.js";
 import { handleToolCall } from "../src/mcp/handlers.js";
-import { POLY_MCP_RESOURCES, handleResourceRead } from "../src/mcp/resources.js";
+import { handleResourceRead, POLY_MCP_RESOURCES } from "../src/mcp/resources.js";
 import { PolyMcpServer } from "../src/mcp/server.js";
 import type { POLY_MCP_TOOLS } from "../src/mcp/tools.js";
 

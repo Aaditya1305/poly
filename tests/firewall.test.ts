@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parsePackageSpec } from "../src/purl/parser.js";
 import {
-  FirewallBlockError,
-  SupplyChainFirewall,
-  enforcePackageFirewall,
   extractPyPiLicense,
+  FirewallBlockError,
   normalizeLicenseString,
+  SupplyChainFirewall,
 } from "../src/security/index.js";
 import type { RegistryMetadata } from "../src/security/types.js";
 import { parseSimplePolyToml } from "../src/workspace/config.js";
@@ -64,7 +63,7 @@ test("Firewall - 24-Hour Quarantine Rollback Behavior", async () => {
   const threeDaysAgo = new Date(now - 72 * 3600 * 1000).toISOString();
 
   // Mock metadata: 2.1.0 published 2h ago, 2.0.8 published 72h ago
-  const mockMeta: RegistryMetadata = {
+  const _mockMeta: RegistryMetadata = {
     name: "fast-logger",
     ecosystem: "npm",
     latestVersion: "2.1.0",
@@ -75,7 +74,7 @@ test("Firewall - 24-Hour Quarantine Rollback Behavior", async () => {
   };
 
   // Inject into private or evaluate logic
-  // @ts-ignore - testing with mock registry method
+  // @ts-expect-error - testing with mock registry method
   firewall.findMatureVersion = () => "2.0.8";
 
   // Test rollback evaluation
