@@ -109,6 +109,7 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
     assert.ok(commands.includes("upgrade"));
     assert.ok(commands.includes("completion"));
     assert.ok(commands.includes("mcp"));
+    assert.ok(commands.includes("setup-mcp"));
     assert.ok(commands.includes("doctor"));
   });
 
@@ -117,6 +118,25 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
 });
 
 test("Shell Auto-Completion - Script Generation", async (t) => {
+  await t.test("completes agent, firewall, sandbox and MCP setup commands", () => {
+    const bash = generateCompletionScript("bash");
+    for (const command of ["agent", "firewall", "sandbox", "setup-mcp"]) {
+      assert.ok(bash.split('local commands="')[1].split('"')[0].split(" ").includes(command));
+      assert.ok(bash.includes(`        ${command})`));
+      assert.ok(generateCompletionScript("zsh").includes(`        '${command}:`));
+      assert.ok(
+        generateCompletionScript("fish").includes(`__fish_use_subcommand" -a ${command} -d`),
+      );
+      assert.ok(generateCompletionScript("powershell").includes(`::new('${command}',`));
+    }
+    assert.ok(bash.includes('compgen -W "add install sync audit info status"'));
+    assert.ok(generateCompletionScript("zsh").includes("'firewall option' 'check'"));
+    assert.ok(
+      generateCompletionScript("fish").includes('__fish_seen_subcommand_from sandbox" -a "check"'),
+    );
+    assert.ok(generateCompletionScript("powershell").includes('@("--client")'));
+  });
+
   await t.test("generates bash completion script", () => {
     const script = generateCompletionScript("bash");
     assert.ok(script.includes("_poly_completions"));
