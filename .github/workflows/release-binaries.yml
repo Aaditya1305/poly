@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +95,23 @@ jobs:
           sha256sum poly-*.tar.gz poly-*.zip > checksums.txt
           cat checksums.txt
 
+      - name: Install Cosign for Keyless Checksum Signing
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign Release Checksums with Cosign
+        run: |
+          cosign sign-blob --yes \
+            --bundle release/checksums.txt.sigstore.json \
+            release/checksums.txt
+
+      - name: Attest SLSA Build Provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            release/poly-*.tar.gz
+            release/poly-*.zip
+            release/checksums.txt
+
       - name: Upload Binaries to GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag_name != ''
@@ -105,5 +124,6 @@ jobs:
             release/poly-darwin-arm64.tar.gz
             release/poly-windows-x64.zip
             release/checksums.txt
+            release/checksums.txt.sigstore.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

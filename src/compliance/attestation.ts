@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { detectContexts } from "../detector/tree-walker.js";
 import { resolveContainedPath } from "../path-safety.js";
+import { POLY_VERSION } from "../version.js";
 import { resolveWorkspaceMembers } from "../workspace/config.js";
 import type {
   AttestationVerificationResult,
@@ -22,7 +23,7 @@ export class AttestationEngine {
     builderVersion?: string;
   }): InTotoStatement {
     const wsDir = path.resolve(options.workspaceDir);
-    const version = options.builderVersion || "0.5.0";
+    const version = options.builderVersion || POLY_VERSION;
 
     const subjectList: InTotoSubject[] = [];
 

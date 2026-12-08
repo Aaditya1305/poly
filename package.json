@@ -1,7 +1,7 @@
 {
   "name": "@ritualdev-lab/poly",
   "mcpName": "io.github.RitualDev-Lab/poly",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "The Universal Polyglot CLI Package & Dependency Orchestrator — 60 ecosystems across Languages, Containers, IaC, Reproducible Builds, Editors, Game Engines & OS Package Managers",
   "type": "module",
   "main": "dist/index.js",
@@ -9,7 +9,7 @@
   "bin": {
     "poly": "dist/cli.js"
   },
-  "files": ["dist", "README.md"],
+  "files": ["dist", "README.md", "LICENSE"],
   "publishConfig": {
     "access": "public"
   },

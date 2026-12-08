@@ -1,7 +1,8 @@
 import type { VulnerabilitySeverity } from "../compliance/index.js";
 import type { FirewallBlockError } from "../security/index.js";
+import { POLY_VERSION } from "../version.js";
 
-export const VERSION = "0.7.1";
+export const VERSION = POLY_VERSION;
 
 export const HELP_TEXT = `
 ⚡ poly — The Universal Polyglot CLI Package & Dependency Orchestrator

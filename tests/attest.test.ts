@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { AttestationEngine } from "../src/compliance/attestation.js";
 import { PolicyEvaluator } from "../src/compliance/policy.js";
+import { POLY_VERSION } from "../src/version.js";
 import { writeCompositeLockfile } from "../src/workspace/lockfile.js";
 
 test("AttestationEngine - In-Toto SLSA v1.0 & DSSE Cryptographic Signing", async (t) => {
@@ -24,6 +25,7 @@ test("AttestationEngine - In-Toto SLSA v1.0 & DSSE Cryptographic Signing", async
     assert.equal(statement._type, "https://in-toto.io/Statement/v1");
     assert.equal(statement.predicateType, "https://slsa.dev/provenance/v1");
     assert.ok(statement.subject.length >= 2);
+    assert.equal(statement.predicate.runDetails.builder.version, POLY_VERSION);
 
     const lockSubject = statement.subject.find((s) => s.name === "poly.lock");
     assert.ok(lockSubject);

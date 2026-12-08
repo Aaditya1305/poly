@@ -1,21 +1,26 @@
 # poly ⚡
 
-> **The Universal Polyglot CLI Package & Dependency Orchestrator (`v0.7.1`)**  
-> One consistent syntax to add, remove, audit, and synchronize dependencies across **60 built-in ecosystems** — Languages, Containers, IaC, Reproducible Builds, Editors, MCP Registries, Game Engines & OS Package Managers.
+> **The Universal Polyglot CLI Package & Dependency Orchestrator (`v0.7.2`)**  
+> One consistent syntax to add, remove, audit, and synchronize dependencies across **60 built-in ecosystems** — Languages, Containers, IaC, Reproducible Builds, Editors, Game Engines & OS Package Managers.
 
 [![CI](https://github.com/RitualDev-Lab/poly/actions/workflows/ci.yml/badge.svg)](https://github.com/RitualDev-Lab/poly/actions)
-[![npm version](https://img.shields.io/npm/v/@ritualdev-lab/poly.svg?color=blue)](https://www.npmjs.com/package/@ritualdev-lab/poly)
-[![Web Platform](https://img.shields.io/badge/Web%20Platform-poly.ritualdev.in-38bdf8.svg)](https://poly.ritualdev.in)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub_Marketplace-Poly_Dependency_Orchestrator-2563eb?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/poly-dependency-orchestrator)
+[![Release](https://img.shields.io/github/v/release/RitualDev-Lab/poly?style=flat-square&color=38bdf8)](https://github.com/RitualDev-Lab/poly/releases)
+[![npm](https://img.shields.io/npm/v/@ritualdev-lab/poly?style=flat-square&color=cb3837&logo=npm)](https://www.npmjs.com/package/@ritualdev-lab/poly)
+[![PyPI](https://img.shields.io/pypi/v/poly-build?style=flat-square&color=3775A9&logo=pypi&logoColor=white)](https://pypi.org/project/poly-build/)
+[![Web Platform](https://img.shields.io/badge/Web_Platform-poly.ritualdev.in-38bdf8?style=flat-square)](https://poly.ritualdev.in)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub_Sponsors-RitualDev--Lab-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/RitualDev-Lab)
 
 **Official Web Platform & Interactive Simulator**: [https://poly.ritualdev.in](https://poly.ritualdev.in)  
 **Official VS Code Extension**: [RitualDev-Lab/vscode-poly](https://github.com/RitualDev-Lab/vscode-poly)  
-**Official GitHub Actions**: [RitualDev-Lab/poly](https://github.com/RitualDev-Lab/poly) (`Poly Dependency Orchestrator`) & [RitualDev-Lab/setup-poly](https://github.com/RitualDev-Lab/setup-poly)  
-**Enterprise Web Repository**: [RitualDev-Lab/poly-web](https://github.com/RitualDev-Lab/poly-web)
+**Official GitHub Actions**: [Poly Dependency Orchestrator (GitHub Marketplace)](https://github.com/marketplace/actions/poly-dependency-orchestrator) & [RitualDev-Lab/setup-poly](https://github.com/RitualDev-Lab/setup-poly)  
+**PyPI Package (`poly-build`)**: [pypi.org/project/poly-build](https://pypi.org/project/poly-build/) · **Sponsor**: [GitHub Sponsors](https://github.com/sponsors/RitualDev-Lab)
 
 ```bash
-# 1-command quickstart via npx (zero global setup) or standalone installer
-npx -y @ritualdev-lab/poly doctor
+# 1-command quickstart via npx, pip (poly-build), or standalone installer
+npx -y @ritualdev-lab/poly doctor --fix
+# Python SDK: pip install poly-build && poly setup-mcp
 # Linux / macOS standalone binary: curl -fsSL https://poly.ritualdev.in/install.sh | sh
 ```
 

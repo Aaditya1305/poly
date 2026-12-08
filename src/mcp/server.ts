@@ -1,3 +1,4 @@
+import { POLY_VERSION } from "../version.js";
 import { handleToolCall } from "./handlers.js";
 import { POLY_MCP_RESOURCES, handleResourceRead } from "./resources.js";
 import { POLY_MCP_TOOLS } from "./tools.js";
@@ -117,7 +118,7 @@ export class PolyMcpServer {
             },
             serverInfo: {
               name: "poly-mcp",
-              version: "0.7.0",
+              version: POLY_VERSION,
             },
           },
         };

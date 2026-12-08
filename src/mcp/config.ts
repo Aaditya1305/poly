@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { POLY_VERSION } from "../version.js";
 
 export interface McpClientConfig {
   mcpServers: Record<
@@ -412,7 +413,7 @@ export function installMcpConfig(
  * Generates comprehensive CLAUDE.md guidelines for Anthropic Claude Code & Claude Desktop.
  */
 export function generateClaudeMd(): string {
-  return `# CLAUDE.md — Polyglot Repository Guidelines (poly v0.7.0)
+  return `# CLAUDE.md — Polyglot Repository Guidelines (poly v${POLY_VERSION})
 
 This repository is managed by **Poly** (\`poly\`), the universal polyglot package manager and orchestrator supporting **60 built-in ecosystems** across Languages, Containers, IaC, Reproducible Builds, Editors, MCP Registries, Game Engines, and OS Package Managers.
 
@@ -458,7 +459,7 @@ This repository is managed by **Poly** (\`poly\`), the universal polyglot packag
  * Generates root .cursorrules for standard Cursor IDE agents.
  */
 export function generateCursorRulesRoot(): string {
-  return `# Universal Polyglot Package Management Rules (poly v0.7.0 — 60 Ecosystems)
+  return `# Universal Polyglot Package Management Rules (poly v${POLY_VERSION} — 60 Ecosystems)
 
 When working in this repository, always use \`poly\` instead of guessing subfolder package managers:
 
@@ -491,7 +492,7 @@ When working in this repository, always use \`poly\` instead of guessing subfold
  */
 export function generateCursorRule(): string {
   return `---
-description: Universal Polyglot Package Management Rules (poly v0.7.0 — 60 Ecosystems)
+description: Universal Polyglot Package Management Rules (poly v${POLY_VERSION} — 60 Ecosystems)
 globs: ["**/package.json", "**/pyproject.toml", "**/Cargo.toml", "**/go.mod", "**/build.zig.zon", "**/MODULE.bazel", "**/flake.nix", "**/Dockerfile", "**/Chart.yaml", "**/*.tf", "**/Brewfile", "**/.mcp.json", "**/poly.toml"]
 ---
 

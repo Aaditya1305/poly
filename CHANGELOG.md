@@ -4,6 +4,19 @@ All notable changes to **Poly** (`@ritualdev-lab/poly` / `poly-build`) are docum
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.2] - 2026-12-08
+
+### Added
+- **Multi-Ecosystem Pre-Install Security Gate & Sandbox Scanning**: Expanded `evaluateSandboxGate` beyond npm to inspect PyPI `sdist` (`setup.py` / source-only releases), Cargo `lib_links` / `build.rs` C-FFI hooks, and RubyGems native `extconf` extensions, wired alongside `SupplyChainFirewall` across both `poly add` and `poly update`.
+- **Incremental Polyglot Task-Output Caching (`poly run`)**: Keyed task outputs and captured logs in `src/cache/` by member source hashes, `poly.lock`, and transitive upstream dependency graphs (`--no-cache`, local disk, and `poly-cloud-api` replay).
+- **`poly doctor --fix`, `poly setup-mcp` & `poly init --mcp`**: Interactive and automated platform remediation for missing toolchains (`uv`, `pnpm`, `rustup`, `go`, `poly.lock` drift reconciliation) plus 1-command MCP wiring for Claude Code, Claude Desktop, Cursor, Windsurf, Cline, GitHub Copilot, OpenAI Codex, and Antigravity.
+- **Release & Supply-Chain Integrity**: Added Cosign keyless checksum signatures (`checksums.txt.sigstore.json`) and SLSA Build Provenance v2 attestations to `release-binaries.yml`, included `LICENSE` in npm `files`, aligned `server.json` with `runtimeHint: "npx"` and `packageArguments: ["mcp"]`, and synced all manifests (`package.json`, `server.json`, `pyproject.toml`) to `0.7.2`.
+
+## [0.7.1] - 2026-12-07
+
+### Changed
+- **Modularization & Security Hardening**: Split CLI, outdated fetchers, workspace extractors, and registry HTTP helpers; hardened keychain/OIDC auth, firewall SPDX allowlist/quarantine enforcement, and MCP workspace boundary containment; added CodeQL, OpenSSF Scorecard, OSV/Gitleaks CI workflows, Dependabot, and SHA-pinned Actions.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added
