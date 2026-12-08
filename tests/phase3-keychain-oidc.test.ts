@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  KeychainError,
   OsKeychainStore,
   PolyCloudClient,
   buildOidcAuthorizeUrl,
@@ -17,6 +18,7 @@ import {
   saveUserConfig,
   verifyOidcJwt,
 } from "../src/cloud/index.js";
+import { assertSecureRemoteUrl } from "../src/cloud/oidc.js";
 
 test("Phase 3 (poly): OS Keychain / DPAPI credential storage leaves no plaintext token in config.json", async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-keychain-"));
@@ -101,6 +103,9 @@ test("Phase 3 (poly): OS Keychain / DPAPI credential storage leaves no plaintext
         assert.equal(macStored.backend, "macos-keychain");
         assert.equal(macStore.getSecret(macStored.ref, "macos-keychain"), "mac-secret-val");
         assert.equal(calls[0].file, "security");
+        assert.deepEqual(calls[0].args, ["-i"]);
+        assert.equal(calls[0].args.includes("mac-secret-val"), false);
+        assert.ok(calls[0].input?.includes("mac-secret-val"));
 
         const vaultStore = new OsKeychainStore({
           backend: "encrypted-file",
@@ -239,8 +244,125 @@ test("Phase 3 (poly): OIDC PKCE login, JWKS verification, jti replay cache, and 
       tenantId: loaded?.tenantId,
     });
     assert.equal(client.tenantId, "tenant-x");
+
+    // Non-loopback plaintext http:// URLs are rejected unless explicitly allowed
+    assert.throws(
+      () => new PolyCloudClient({ apiUrl: "http://cloud.example.com", token: "tok" }),
+      /HTTPS is required/i,
+    );
+    assert.doesNotThrow(() => assertSecureRemoteUrl("https://cloud.example.com"));
+    assert.doesNotThrow(() => assertSecureRemoteUrl("http://127.0.0.1:8080"));
+
+    // Persisted JTI cache survives across disk reloads
+    const diskJtiPath = path.join(tmpDir, "jti-persist.json");
+    const firstVerify = await verifyOidcJwt(
+      `${header}.${Buffer.from(
+        JSON.stringify({
+          sub: "usr_persist",
+          iss: "https://idp.tenant-x.test",
+          aud: "poly-cli",
+          iat: nowSec,
+          exp: nowSec + 600,
+          jti: "disk-persist-jti-1",
+        }),
+      ).toString("base64url")}.${(() => {
+        const s = createSign("RSA-SHA256");
+        const p2 = Buffer.from(
+          JSON.stringify({
+            sub: "usr_persist",
+            iss: "https://idp.tenant-x.test",
+            aud: "poly-cli",
+            iat: nowSec,
+            exp: nowSec + 600,
+            jti: "disk-persist-jti-1",
+          }),
+        ).toString("base64url");
+        s.update(`${header}.${p2}`);
+        return s.sign(privateKey).toString("base64url");
+      })()}`,
+      {
+        jwks: { keys: [jwk] },
+        expectedIssuer: "https://idp.tenant-x.test",
+        expectedAudience: "poly-cli",
+        jtiCachePath: diskJtiPath,
+      },
+    );
+    assert.equal(firstVerify.valid, true);
+    assert.equal(fs.existsSync(diskJtiPath), true);
+    const persistedJson = JSON.parse(fs.readFileSync(diskJtiPath, "utf8")) as Record<
+      string,
+      number
+    >;
+    assert.ok(persistedJson["global:disk-persist-jti-1"] > Date.now());
   } finally {
     await new Promise<void>((res) => server.close(() => res()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Phase 4 (poly): fallback vault scrypt KDF requires user secret/keyfile and surfaces KeychainError / PolyCloudError", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-p4-vault-"));
+  try {
+    // 1. With requireExplicitKey=true and no OS-protected key or passphrase, setting fails deterministically
+    const strictStore = new OsKeychainStore({
+      backend: "encrypted-file",
+      platform: "linux",
+      baseDir: path.join(tmpDir, "strict"),
+      requireExplicitKey: true,
+    });
+    assert.throws(
+      () => strictStore.setSecret("ci-acct", "super-secret-token"),
+      (err: unknown) => err instanceof KeychainError && err.code === "VAULT_KEY_REQUIRED",
+    );
+
+    // 2. With user-supplied secret, scrypt + AES-256-GCM succeeds; wrong secret or tampered blob throws VAULT_CORRUPTED
+    const passDir = path.join(tmpDir, "passphrase");
+    const writer = new OsKeychainStore({
+      backend: "encrypted-file",
+      platform: "linux",
+      baseDir: passDir,
+      vaultSecret: "correct-horse-battery-staple",
+      requireExplicitKey: true,
+    });
+    const stored = writer.setSecret("ci-acct", "poly_tok_scrypt_999");
+    assert.equal(stored.backend, "encrypted-file");
+    assert.equal(writer.getSecret(stored.ref, "encrypted-file"), "poly_tok_scrypt_999");
+
+    const wrongPassReader = new OsKeychainStore({
+      backend: "encrypted-file",
+      platform: "linux",
+      baseDir: passDir,
+      vaultSecret: "wrong-passphrase",
+      requireExplicitKey: true,
+    });
+    assert.throws(
+      () => wrongPassReader.getSecret(stored.ref, "encrypted-file"),
+      (err: unknown) => err instanceof KeychainError && err.code === "VAULT_CORRUPTED",
+    );
+
+    // 3. Keyfile KDF works cleanly too
+    const keyfilePath = path.join(tmpDir, "vault.key");
+    fs.writeFileSync(keyfilePath, "enterprise-keyfile-entropy-32bytes!", { mode: 0o600 });
+    const keyfileStore = new OsKeychainStore({
+      backend: "encrypted-file",
+      platform: "linux",
+      baseDir: path.join(tmpDir, "kf-dir"),
+      vaultKeyFile: keyfilePath,
+      requireExplicitKey: true,
+    });
+    const kfStored = keyfileStore.setSecret("kf-acct", "kf-secret-42");
+    assert.equal(keyfileStore.getSecret(kfStored.ref, "encrypted-file"), "kf-secret-42");
+
+    // 4. PolyCloudClient populates typed lastError instead of swallowing failures
+    const badClient = new PolyCloudClient({
+      apiUrl: "http://127.0.0.1:1",
+      token: "tok",
+      timeoutMs: 300,
+    });
+    const purged = await badClient.purge("main");
+    assert.equal(purged, null);
+    assert.equal(badClient.lastError?.code, "NETWORK_ERROR");
+  } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

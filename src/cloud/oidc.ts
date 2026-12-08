@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export interface PkcePair {
   codeVerifier: string;
@@ -32,6 +35,9 @@ export interface OidcVerifyOptions {
   expectedNonce?: string;
   expectedTenantId?: string;
   clockSkewSeconds?: number;
+  allowInsecureHttp?: boolean;
+  timeoutMs?: number;
+  jtiCachePath?: string;
 }
 
 export interface OidcTokenExchangeResult {
@@ -43,6 +49,32 @@ export interface OidcTokenExchangeResult {
 }
 
 const consumedJtiCache = new Map<string, number>();
+
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
+}
+
+export function assertSecureRemoteUrl(rawUrl: string, allowInsecureHttp = false): void {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol === "https:") return;
+  if (
+    parsed.protocol === "http:" &&
+    (isLoopbackHost(parsed.hostname) ||
+      allowInsecureHttp ||
+      process.env.POLY_ALLOW_INSECURE_HTTP === "1")
+  ) {
+    return;
+  }
+  throw new Error(
+    `Refusing insecure HTTP endpoint '${rawUrl}'. HTTPS is required for non-loopback requests.`,
+  );
+}
+
+function defaultJtiCachePath(): string {
+  const polyHome = process.env.POLY_HOME?.trim() || path.join(os.homedir(), ".poly");
+  return path.join(polyHome, "oidc-jti-cache.json");
+}
 
 export function generatePkcePair(): PkcePair {
   const codeVerifier = crypto.randomBytes(32).toString("base64url");
@@ -80,7 +112,9 @@ export async function exchangeOidcCode(params: {
   redirectUri: string;
   codeVerifier: string;
   timeoutMs?: number;
+  allowInsecureHttp?: boolean;
 }): Promise<OidcTokenExchangeResult> {
+  assertSecureRemoteUrl(params.tokenEndpoint, params.allowInsecureHttp);
   const res = await fetch(params.tokenEndpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -114,14 +148,46 @@ export async function exchangeOidcCode(params: {
   };
 }
 
-function consumeJtiOnce(scope: string, jti: string, expSec: number): boolean {
+function consumeJtiOnce(
+  scope: string,
+  jti: string,
+  expSec: number,
+  cachePath = defaultJtiCachePath(),
+): boolean {
   const now = Date.now();
-  for (const [k, expMs] of consumedJtiCache.entries()) {
-    if (expMs <= now) consumedJtiCache.delete(k);
+  const persisted = new Map<string, number>(consumedJtiCache);
+  try {
+    if (fs.existsSync(cachePath)) {
+      const disk = JSON.parse(fs.readFileSync(cachePath, "utf8")) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(disk)) {
+        if (typeof v === "number" && v > now) {
+          persisted.set(k, v);
+        }
+      }
+    }
+  } catch {
+    // Proceed cleanly with in-memory replay map if disk file was unreadable.
+  }
+
+  for (const [k, expMs] of persisted.entries()) {
+    if (expMs <= now) persisted.delete(k);
   }
   const key = `${scope}:${jti}`;
-  if (consumedJtiCache.has(key)) return false;
-  consumedJtiCache.set(key, Math.max(now + 60_000, expSec * 1000));
+  if (persisted.has(key)) return false;
+
+  const expireAt = Math.max(now + 60_000, expSec * 1000);
+  persisted.set(key, expireAt);
+  consumedJtiCache.set(key, expireAt);
+
+  try {
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(cachePath, JSON.stringify(Object.fromEntries(persisted.entries())), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  } catch {
+    // Non-fatal if cache directory is read-only.
+  }
   return true;
 }
 
@@ -176,7 +242,11 @@ export async function verifyOidcJwt(
     } else {
       let keys = options.jwks?.keys;
       if (!keys && options.jwksUri) {
-        const res = await fetch(options.jwksUri, { headers: { Accept: "application/json" } });
+        assertSecureRemoteUrl(options.jwksUri, options.allowInsecureHttp);
+        const res = await fetch(options.jwksUri, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+        });
         if (!res.ok) return { valid: false, error: `Failed to fetch JWKS (${res.status})` };
         const jwksBody = (await res.json()) as { keys?: Array<Record<string, unknown>> };
         keys = jwksBody.keys;
@@ -258,7 +328,14 @@ export async function verifyOidcJwt(
   }
 
   if (typeof rawClaims.jti === "string" && rawClaims.jti.trim()) {
-    if (!consumeJtiOnce(tenantId || "global", rawClaims.jti.trim(), rawClaims.exp)) {
+    if (
+      !consumeJtiOnce(
+        tenantId || "global",
+        rawClaims.jti.trim(),
+        rawClaims.exp,
+        options.jtiCachePath,
+      )
+    ) {
       return { valid: false, error: "OIDC token replay detected (duplicate jti)" };
     }
   }

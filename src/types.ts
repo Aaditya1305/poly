@@ -114,6 +114,7 @@ export interface ExecutionResult {
   command: string;
   args: string[];
   exitCode: number;
+  signal?: NodeJS.Signals | null;
   stdout: string;
   stderr: string;
   durationMs: number;
@@ -135,6 +136,7 @@ export interface TaskDefinition {
 export interface SecurityConfig {
   quarantineHours?: number;
   quarantineAction?: "rollback" | "block";
+  failClosed?: boolean;
   licenses?: {
     policy?: "allowlist" | "denylist";
     allowed?: string[];

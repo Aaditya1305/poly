@@ -108,6 +108,9 @@ export function parseSimplePolyToml(content: string): WorkspaceConfig {
       if (key === "quarantine_action" || key === "quarantineAction") {
         config.security.quarantineAction = cleanVal as "rollback" | "block";
       }
+      if (key === "fail_closed" || key === "failClosed") {
+        config.security.failClosed = cleanVal === "true";
+      }
     } else if (currentSection === "security.licenses" || currentSection === "licenses") {
       if (!config.security) config.security = {};
       if (!config.security.licenses) config.security.licenses = {};

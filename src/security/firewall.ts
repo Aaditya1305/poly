@@ -2,7 +2,12 @@ import { formatPackageName } from "../purl/parser.js";
 import type { Ecosystem, PackageSpec } from "../types.js";
 import { loadWorkspaceConfig } from "../workspace/config.js";
 import { fetchRegistryMetadata } from "./registry.js";
-import type { FirewallEvaluation, FirewallOptions, RegistryMetadata } from "./types.js";
+import type {
+  FirewallBlockCode,
+  FirewallEvaluation,
+  FirewallOptions,
+  RegistryMetadata,
+} from "./types.js";
 
 const DEFAULT_DENIED_LICENSES = [
   "GPL-2.0",
@@ -14,7 +19,7 @@ const DEFAULT_DENIED_LICENSES = [
 ];
 
 export class FirewallBlockError extends Error {
-  code: "LICENSE_VIOLATION" | "QUARANTINE_VIOLATION";
+  code: FirewallBlockCode;
   package: string;
   version?: string;
   detectedLicense?: string;
@@ -24,7 +29,7 @@ export class FirewallBlockError extends Error {
   rollbackVersion?: string;
 
   constructor(options: {
-    code: "LICENSE_VIOLATION" | "QUARANTINE_VIOLATION";
+    code: FirewallBlockCode;
     package: string;
     version?: string;
     detectedLicense?: string;
@@ -80,6 +85,10 @@ export class SupplyChainFirewall {
     const onLicenseViolation =
       options?.onLicenseViolation ?? config?.security?.licenses?.onViolation ?? "block";
     const allowUntested = options?.allowUntested ?? false;
+    const failClosed =
+      options?.failClosed ??
+      config?.security?.failClosed ??
+      process.env.POLY_FIREWALL_FAIL_CLOSED === "1";
 
     const ecosystem: Ecosystem = pkg.ecosystem || "npm";
     const fullName = formatPackageName(pkg);
@@ -90,8 +99,26 @@ export class SupplyChainFirewall {
       airGapped: options?.airGapped,
     });
 
-    // If registry query failed or offline, fail-open gracefully with unconstrained target version
+    // If registry query failed or offline, fail-closed when configured, otherwise fail-open cleanly.
     if (!meta || Object.keys(meta.versions).length === 0) {
+      if (failClosed) {
+        return {
+          package: fullName,
+          ecosystem,
+          requestedVersion: pkg.version,
+          effectiveVersion: pkg.version || "latest",
+          quarantined: false,
+          quarantineHours,
+          rollbackOccurred: false,
+          license: "UNKNOWN",
+          licenseViolation: false,
+          blocked: true,
+          blockCode: "REGISTRY_UNAVAILABLE",
+          blockReason: `Unable to verify '${fullName}' from package registry under strict failClosed policy.`,
+          remediation:
+            "Check registry connectivity or mirror configuration, or disable failClosed for offline installs.",
+        };
+      }
       return {
         package: fullName,
         ecosystem,
@@ -105,77 +132,94 @@ export class SupplyChainFirewall {
       };
     }
 
-    // 2. Identify requested / target version
-    const requestedVersion =
-      pkg.version && pkg.version !== "latest" ? pkg.version : meta.latestVersion;
-    let targetVersion = requestedVersion || meta.latestVersion || Object.keys(meta.versions)[0];
+    // 2. Identify requested / target version (normalize simple range prefixes like ^1.2.3 / ~1.2.3 / =1.2.3)
+    const rawRequested = pkg.version && pkg.version !== "latest" ? pkg.version : meta.latestVersion;
+    const normalizedRequested = rawRequested?.replace(/^[~^=v]+/, "");
+    let targetVersion =
+      (rawRequested && meta.versions[rawRequested] ? rawRequested : undefined) ??
+      (normalizedRequested && meta.versions[normalizedRequested]
+        ? normalizedRequested
+        : undefined) ??
+      rawRequested ??
+      meta.latestVersion ??
+      Object.keys(meta.versions)[0];
 
     let ageHours: number | undefined;
     let quarantined = false;
     let rollbackOccurred = false;
     let rollbackReason: string | undefined;
     let blocked = false;
-    let blockCode: "LICENSE_VIOLATION" | "QUARANTINE_VIOLATION" | undefined;
+    let blockCode: FirewallBlockCode | undefined;
     let blockReason: string | undefined;
     let remediation: string | undefined;
 
-    // 3. Quarantine Evaluation
-    const targetVerMeta = meta.versions[targetVersion];
-    if (quarantineHours > 0 && !allowUntested && targetVerMeta?.publishedAt) {
-      const pubTime = new Date(targetVerMeta.publishedAt).getTime();
-      const now = Date.now();
-      ageHours = Math.max(0, (now - pubTime) / (1000 * 60 * 60));
+    // 3. Quarantine Evaluation (including missing/unverified metadata for requested pinned version)
+    const targetVerMeta = targetVersion ? meta.versions[targetVersion] : undefined;
+    if (quarantineHours > 0 && !allowUntested) {
+      if (targetVerMeta?.publishedAt) {
+        const pubTime = new Date(targetVerMeta.publishedAt).getTime();
+        const now = Date.now();
+        ageHours = Math.max(0, (now - pubTime) / (1000 * 60 * 60));
 
-      if (ageHours < quarantineHours) {
-        quarantined = true;
+        if (ageHours < quarantineHours) {
+          quarantined = true;
 
-        if (quarantineAction === "rollback") {
-          // Find the newest version whose publish age >= quarantineHours
-          const safeVersion = this.findMatureVersion(meta, quarantineHours);
-          if (safeVersion) {
-            rollbackOccurred = true;
-            rollbackReason = `Version ${targetVersion} published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h cooldown). Rolled back to mature release ${safeVersion}.`;
-            targetVersion = safeVersion;
+          if (quarantineAction === "rollback") {
+            const safeVersion = this.findMatureVersion(meta, quarantineHours);
+            if (safeVersion) {
+              rollbackOccurred = true;
+              rollbackReason = `Version ${targetVersion} published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h cooldown). Rolled back to mature release ${safeVersion}.`;
+              targetVersion = safeVersion;
+            } else {
+              blocked = true;
+              blockCode = "QUARANTINE_VIOLATION";
+              blockReason = `Package '${fullName}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold) with no prior versions mature enough to rollback.`;
+              remediation =
+                "Pass '--allow-untested' to bypass the 24-hour quarantine window, or wait until the package matures.";
+            }
           } else {
-            // Brand new package with zero versions older than quarantine window
             blocked = true;
             blockCode = "QUARANTINE_VIOLATION";
-            blockReason = `Package '${fullName}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold) with no prior versions mature enough to rollback.`;
+            blockReason = `Package '${fullName}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold).`;
             remediation =
-              "Pass '--allow-untested' to bypass the 24-hour quarantine window, or wait until the package matures.";
+              "Pass '--allow-untested' to bypass the 24-hour quarantine window, or use a mature pinned version.";
           }
+        }
+      } else {
+        // Requested version missing from registry metadata or lacking publish timestamp: do not silently skip quarantine.
+        quarantined = true;
+        const safeVersion =
+          quarantineAction === "rollback" ? this.findMatureVersion(meta, quarantineHours) : null;
+        if (safeVersion) {
+          rollbackOccurred = true;
+          rollbackReason = `Version '${targetVersion}' has unverified or missing publish metadata. Rolled back to mature release ${safeVersion}.`;
+          targetVersion = safeVersion;
         } else {
-          // Block mode
           blocked = true;
           blockCode = "QUARANTINE_VIOLATION";
-          blockReason = `Package '${fullName}@${targetVersion}' was published ${ageHours.toFixed(1)}h ago (< ${quarantineHours}h quarantine threshold).`;
+          blockReason = `Package '${fullName}@${targetVersion}' is missing verifiable publish timestamp metadata for ${quarantineHours}h quarantine evaluation.`;
           remediation =
-            "Pass '--allow-untested' to bypass the 24-hour quarantine window, or use a mature pinned version.";
+            "Pass '--allow-untested' to bypass quarantine checks, or pin a verified mature version present in the registry.";
         }
       }
     }
 
-    // 4. License Policy Evaluation
+    // 4. License Policy Evaluation (always evaluates, including UNKNOWN licenses, via SPDX parser)
     const effectiveMeta = meta.versions[targetVersion];
     const detectedLicense = effectiveMeta?.license || "UNKNOWN";
     let licenseViolation = false;
 
-    if (!blocked && detectedLicense !== "UNKNOWN") {
-      const normLicense = detectedLicense.toUpperCase();
+    if (!blocked) {
+      const spdxEval = evaluateSpdxPolicy(detectedLicense, allowedLicenses, deniedLicenses);
+      const unknownBlockedByStrict = failClosed && detectedLicense.toUpperCase() === "UNKNOWN";
 
-      // Check against denied list
-      const isDenied = deniedLicenses.some((d) => normLicense.includes(d.toUpperCase()));
-
-      // Check against allowlist if configured
-      const isNotAllowed =
-        allowedLicenses.length > 0 &&
-        !allowedLicenses.some((a) => normLicense.includes(a.toUpperCase()));
-
-      if (isDenied || isNotAllowed) {
+      if (!spdxEval.compliant || unknownBlockedByStrict) {
         licenseViolation = true;
-        const reasonDetail = isDenied
-          ? `uses copyleft license '${detectedLicense}' which is prohibited by policy`
-          : `uses license '${detectedLicense}' which is not in the approved corporate allowlist`;
+        const reasonDetail = unknownBlockedByStrict
+          ? "has an unverified ('UNKNOWN') license under strict failClosed policy"
+          : spdxEval.deniedMatches.length > 0 && allowedLicenses.length === 0
+            ? `uses copyleft/prohibited license '${detectedLicense}' (${spdxEval.deniedMatches.join(", ")})`
+            : `uses license '${detectedLicense}' which is not permitted by policy`;
 
         if (onLicenseViolation === "block") {
           blocked = true;
@@ -229,6 +273,150 @@ export class SupplyChainFirewall {
 
     return null;
   }
+}
+
+type SpdxAstNode =
+  | { type: "id"; id: string; base: string }
+  | { type: "and"; left: SpdxAstNode; right: SpdxAstNode }
+  | { type: "or"; left: SpdxAstNode; right: SpdxAstNode };
+
+function normalizeSpdxToken(id: string): string {
+  return id.trim().toUpperCase();
+}
+
+function spdxMatchesCandidate(licenseId: string, baseId: string, candidate: string): boolean {
+  const normCand = normalizeSpdxToken(candidate);
+  const stripSuffix = (v: string) => v.replace(/-(?:ONLY|OR-LATER)$/, "");
+  return (
+    licenseId === normCand ||
+    baseId === normCand ||
+    stripSuffix(licenseId) === stripSuffix(normCand) ||
+    stripSuffix(baseId) === stripSuffix(normCand)
+  );
+}
+
+function tokenizeSpdx(raw: string): string[] {
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (ch === "(" || ch === ")" || ch === "/") {
+      tokens.push(ch);
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < raw.length && !/[\s()/]/.test(raw[j])) {
+      j += 1;
+    }
+    tokens.push(raw.slice(i, j));
+    i = j;
+  }
+  return tokens;
+}
+
+function parseSpdxExpression(raw: string): SpdxAstNode {
+  const tokens = tokenizeSpdx(raw);
+  if (tokens.length === 0) {
+    return { type: "id", id: "UNKNOWN", base: "UNKNOWN" };
+  }
+  let pos = 0;
+
+  const parseOr = (): SpdxAstNode => {
+    let left = parseAnd();
+    while (pos < tokens.length && (tokens[pos].toUpperCase() === "OR" || tokens[pos] === "/")) {
+      pos += 1;
+      const right = parseAnd();
+      left = { type: "or", left, right };
+    }
+    return left;
+  };
+
+  const parseAnd = (): SpdxAstNode => {
+    let left = parseWith();
+    while (pos < tokens.length && tokens[pos].toUpperCase() === "AND") {
+      pos += 1;
+      const right = parseWith();
+      left = { type: "and", left, right };
+    }
+    return left;
+  };
+
+  const parseWith = (): SpdxAstNode => {
+    const atom = parsePrimary();
+    if (
+      atom.type === "id" &&
+      pos < tokens.length &&
+      tokens[pos].toUpperCase() === "WITH" &&
+      pos + 1 < tokens.length
+    ) {
+      pos += 1;
+      const exc = normalizeSpdxToken(tokens[pos]);
+      pos += 1;
+      return { type: "id", id: `${atom.id} WITH ${exc}`, base: atom.base };
+    }
+    return atom;
+  };
+
+  const parsePrimary = (): SpdxAstNode => {
+    const tok = tokens[pos];
+    if (!tok) {
+      return { type: "id", id: "UNKNOWN", base: "UNKNOWN" };
+    }
+    if (tok === "(") {
+      pos += 1;
+      const inner = parseOr();
+      if (tokens[pos] === ")") {
+        pos += 1;
+      }
+      return inner;
+    }
+    if (tok === ")") {
+      pos += 1;
+      return { type: "id", id: "UNKNOWN", base: "UNKNOWN" };
+    }
+    pos += 1;
+    const norm = normalizeSpdxToken(tok);
+    return { type: "id", id: norm, base: norm };
+  };
+
+  return parseOr();
+}
+
+export function evaluateSpdxPolicy(
+  rawLicense: string,
+  allowedLicenses: string[],
+  deniedLicenses: string[],
+): { compliant: boolean; deniedMatches: string[] } {
+  const ast = parseSpdxExpression(rawLicense || "UNKNOWN");
+  const deniedMatches = new Set<string>();
+
+  const evalNode = (node: SpdxAstNode): boolean => {
+    if (node.type === "id") {
+      const denied = deniedLicenses.some((d) => spdxMatchesCandidate(node.id, node.base, d));
+      if (denied) {
+        deniedMatches.add(node.id);
+        return false;
+      }
+      if (allowedLicenses.length > 0) {
+        return allowedLicenses.some((a) => spdxMatchesCandidate(node.id, node.base, a));
+      }
+      return true;
+    }
+    if (node.type === "and") {
+      return evalNode(node.left) && evalNode(node.right);
+    }
+    return evalNode(node.left) || evalNode(node.right);
+  };
+
+  return {
+    compliant: evalNode(ast),
+    deniedMatches: Array.from(deniedMatches),
+  };
 }
 
 /**

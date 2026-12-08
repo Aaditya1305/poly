@@ -185,3 +185,92 @@ test("Firewall - Preserves @scope/pkg namespace and avoids %40 in npm registry U
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Firewall - Parses SPDX expressions accurately, blocks UNKNOWN on allowlist, and enforces failClosed", async () => {
+  const originalFetch = globalThis.fetch;
+  let mockLicense = "LGPL-2.1-only";
+  let failNetwork = false;
+
+  globalThis.fetch = (async () => {
+    if (failNetwork) {
+      throw new Error("Simulated offline registry timeout");
+    }
+    return new Response(
+      JSON.stringify({
+        "dist-tags": { latest: "1.0.0" },
+        time: { "1.0.0": new Date(Date.now() - 72 * 3600 * 1000).toISOString() },
+        versions: {
+          "1.0.0": { version: "1.0.0", license: mockLicense },
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const firewall = new SupplyChainFirewall();
+
+    // 1. LGPL-2.1 must NOT false-positive match GPL-2.0/GPL-3.0
+    const lgpl = await firewall.evaluate(parsePackageSpec("npm:spdx-lgpl-pkg@1.0.0"), {
+      deniedLicenses: ["GPL-2.0", "GPL-3.0"],
+    });
+    assert.equal(lgpl.blocked, false);
+
+    // 2. AND expression containing GPL-3.0 must fail even if MIT is allowed
+    mockLicense = "MIT AND GPL-3.0";
+    const dualAnd = await firewall.evaluate(parsePackageSpec("npm:spdx-and-pkg@1.0.0"), {
+      allowedLicenses: ["MIT"],
+      deniedLicenses: ["GPL-3.0"],
+    });
+    assert.equal(dualAnd.blocked, true);
+    assert.equal(dualAnd.blockCode, "LICENSE_VIOLATION");
+
+    // 3. OR expression with at least one allowed non-denied license succeeds
+    mockLicense = "Apache-2.0 OR MIT";
+    const dualOr = await firewall.evaluate(parsePackageSpec("npm:spdx-or-pkg@1.0.0"), {
+      allowedLicenses: ["MIT"],
+      deniedLicenses: ["GPL-3.0"],
+    });
+    assert.equal(dualOr.blocked, false);
+
+    // 4. UNKNOWN license must NOT bypass allowlist
+    mockLicense = "";
+    const unknownAllow = await firewall.evaluate(parsePackageSpec("npm:spdx-unknown-pkg@1.0.0"), {
+      allowedLicenses: ["MIT"],
+    });
+    assert.equal(unknownAllow.license, "UNKNOWN");
+    assert.equal(unknownAllow.blocked, true);
+    assert.equal(unknownAllow.blockCode, "LICENSE_VIOLATION");
+
+    // 5. failClosed blocks when registry metadata cannot be fetched
+    failNetwork = true;
+    const strictOffline = await firewall.evaluate(parsePackageSpec("npm:spdx-offline-pkg@1.0.0"), {
+      failClosed: true,
+    });
+    assert.equal(strictOffline.blocked, true);
+    assert.equal(strictOffline.blockCode, "REGISTRY_UNAVAILABLE");
+
+    // 6. Pinned version missing from registry metadata triggers quarantine rollback/block
+    failNetwork = false;
+    mockLicense = "MIT";
+    const missingPinRollback = await firewall.evaluate(
+      parsePackageSpec("npm:missing-pin-pkg@9.9.9"),
+      {
+        quarantineHours: 24,
+        quarantineAction: "rollback",
+      },
+    );
+    assert.equal(missingPinRollback.quarantined, true);
+    assert.equal(missingPinRollback.rollbackOccurred, true);
+    assert.equal(missingPinRollback.effectiveVersion, "1.0.0");
+
+    const missingPinBlock = await firewall.evaluate(parsePackageSpec("npm:missing-pin-pkg@9.9.9"), {
+      quarantineHours: 24,
+      quarantineAction: "block",
+    });
+    assert.equal(missingPinBlock.blocked, true);
+    assert.equal(missingPinBlock.blockCode, "QUARANTINE_VIOLATION");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

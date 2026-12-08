@@ -3,6 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import {
+  clearOutdatedRegistryCache,
+  fetchLatestVersion,
+  scanOutdatedDependencies,
+} from "../src/outdated/checker.js";
 import { formatOutdatedReport, isColorEnabled, stripAnsi } from "../src/outdated/formatter.js";
 import { cleanVersion, compareSemver, parseSemver } from "../src/outdated/semver.js";
 import type { OutdatedScanReport } from "../src/outdated/types.js";
@@ -234,4 +239,70 @@ test("Outdated Intelligence - Table Formatting & NO_COLOR", async (t) => {
       }
     }
   });
+});
+
+test("Outdated Intelligence - Unified Registry Mirror, Auth & Air-Gap Support", async (t) => {
+  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-outdated-mirror-"));
+  const prevFetch = globalThis.fetch;
+  const prevToken = process.env.CORP_NPM_TOKEN;
+  const prevAirGap = process.env.POLY_AIR_GAPPED;
+
+  try {
+    fs.writeFileSync(
+      path.join(wsDir, "poly.toml"),
+      `[registries.npm]\nurl = "https://npm.internal.corp/repository"\nauth_token_env = "CORP_NPM_TOKEN"\n`,
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(wsDir, "package.json"),
+      JSON.stringify({ name: "corp-app", dependencies: { zod: "^3.22.0" } }),
+      "utf-8",
+    );
+    process.env.CORP_NPM_TOKEN = "corp-secret-token";
+    clearOutdatedRegistryCache();
+
+    await t.test(
+      "routes scanOutdatedDependencies through configured private mirror + Bearer auth",
+      async () => {
+        const seenRequests: Array<{ url: string; auth: string | null }> = [];
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const headers = new Headers(init?.headers);
+          seenRequests.push({ url: String(input), auth: headers.get("Authorization") });
+          return new Response(JSON.stringify({ version: "3.24.2" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }) as typeof fetch;
+
+        const report = await scanOutdatedDependencies(wsDir);
+        assert.equal(report.outdatedCount, 1);
+        assert.equal(report.packages[0]?.latest, "3.24.2");
+        assert.equal(seenRequests.length, 1);
+        assert.equal(seenRequests[0]?.url, "https://npm.internal.corp/repository/zod/latest");
+        assert.equal(seenRequests[0]?.auth, "Bearer corp-secret-token");
+      },
+    );
+
+    await t.test("blocks unmirrored ecosystems when POLY_AIR_GAPPED=1", async () => {
+      clearOutdatedRegistryCache();
+      process.env.POLY_AIR_GAPPED = "1";
+      let fetchedPublicPypi = false;
+      globalThis.fetch = (async () => {
+        fetchedPublicPypi = true;
+        return new Response(JSON.stringify({ info: { version: "9.9.9" } }), { status: 200 });
+      }) as typeof fetch;
+
+      const latest = await fetchLatestVersion("fastapi", "pypi", { workspaceDir: wsDir });
+      assert.equal(latest, null);
+      assert.equal(fetchedPublicPypi, false);
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+    clearOutdatedRegistryCache();
+    if (prevToken === undefined) Reflect.deleteProperty(process.env, "CORP_NPM_TOKEN");
+    else process.env.CORP_NPM_TOKEN = prevToken;
+    if (prevAirGap === undefined) Reflect.deleteProperty(process.env, "POLY_AIR_GAPPED");
+    else process.env.POLY_AIR_GAPPED = prevAirGap;
+    fs.rmSync(wsDir, { recursive: true, force: true });
+  }
 });

@@ -15,6 +15,7 @@ export interface RegistryMetadata {
 
 export interface FirewallOptions {
   allowUntested?: boolean;
+  failClosed?: boolean;
   quarantineHours?: number;
   quarantineAction?: "rollback" | "block";
   allowedLicenses?: string[];
@@ -25,6 +26,11 @@ export interface FirewallOptions {
   authToken?: string;
   airGapped?: boolean;
 }
+
+export type FirewallBlockCode =
+  | "LICENSE_VIOLATION"
+  | "QUARANTINE_VIOLATION"
+  | "REGISTRY_UNAVAILABLE";
 
 export interface FirewallEvaluation {
   package: string;
@@ -39,7 +45,7 @@ export interface FirewallEvaluation {
   license?: string;
   licenseViolation: boolean;
   blocked: boolean;
-  blockCode?: "LICENSE_VIOLATION" | "QUARANTINE_VIOLATION";
+  blockCode?: FirewallBlockCode;
   blockReason?: string;
   remediation?: string;
 }

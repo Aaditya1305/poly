@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import {
   AttestationEngine,
@@ -20,15 +21,57 @@ import {
 } from "../workspace/index.js";
 import type { McpToolCallResult } from "./types.js";
 
+function resolveCanonicalPath(targetPath: string): string {
+  const abs = path.resolve(targetPath);
+  const missingSegments: string[] = [];
+  let probe = abs;
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) {
+      return abs;
+    }
+    missingSegments.unshift(path.basename(probe));
+    probe = parent;
+  }
+  const realExisting = fs.realpathSync(probe);
+  return path.join(realExisting, ...missingSegments);
+}
+
+function resolveContainedWorkspaceDir(
+  requestedWorkspaceDir: unknown,
+  serverWorkspaceDir?: string,
+): string {
+  if (typeof requestedWorkspaceDir === "string" && requestedWorkspaceDir.includes("\0")) {
+    throw new Error("Invalid workspaceDir: null byte is not permitted.");
+  }
+  const baseRoot = serverWorkspaceDir ? path.resolve(serverWorkspaceDir) : process.cwd();
+  const targetDir = path.resolve(
+    typeof requestedWorkspaceDir === "string" && requestedWorkspaceDir.trim().length > 0
+      ? requestedWorkspaceDir
+      : baseRoot,
+  );
+
+  if (serverWorkspaceDir) {
+    const realRoot = resolveCanonicalPath(baseRoot);
+    const realTarget = resolveCanonicalPath(targetDir);
+    const rootWithSep = realRoot.endsWith(path.sep) ? realRoot : `${realRoot}${path.sep}`;
+    if (realTarget !== realRoot && !realTarget.startsWith(rootWithSep)) {
+      throw new Error(
+        `Access denied: workspaceDir '${String(requestedWorkspaceDir)}' escapes configured workspace root '${baseRoot}'.`,
+      );
+    }
+  }
+
+  return targetDir;
+}
+
 export async function handleToolCall(
   name: string,
   args: Record<string, unknown> = {},
+  serverWorkspaceDir?: string,
 ): Promise<McpToolCallResult> {
-  const cwd = path.resolve(
-    typeof args.workspaceDir === "string" ? args.workspaceDir : process.cwd(),
-  );
-
   try {
+    const cwd = resolveContainedWorkspaceDir(args.workspaceDir, serverWorkspaceDir);
     switch (name) {
       case "poly_detect_workspace": {
         const members = resolveWorkspaceMembers(cwd);

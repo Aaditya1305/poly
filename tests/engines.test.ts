@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BaseEngine } from "../src/engines/base.js";
 import { GoEngine } from "../src/engines/go.js";
 import { NodeEngine } from "../src/engines/node.js";
 import { PythonEngine } from "../src/engines/python.js";
@@ -192,4 +193,43 @@ test("Python Engine - Resolves Pipenv & Conda add/remove/install/update syntax",
     command: "conda",
     args: ["update", "-y", "--all"],
   });
+});
+
+class MockExecEngine extends BaseEngine {
+  readonly name = "mock-exec";
+  readonly ecosystem = "mock";
+  resolveAddArgs(pkg: PackageSpec) {
+    return { command: process.execPath, args: ["-e", `console.log(${JSON.stringify(pkg.raw)})`] };
+  }
+  resolveRemoveArgs() {
+    return { command: process.execPath, args: [] };
+  }
+  resolveInstallArgs() {
+    return { command: process.execPath, args: [] };
+  }
+  resolveUpdateArgs() {
+    return { command: process.execPath, args: [] };
+  }
+}
+
+test("BaseEngine - Preserves literal shell metacharacters without shell:true and treats signal kills as non-zero", async () => {
+  const engine = new MockExecEngine();
+  const payload = "hello & world | %PATH%";
+  const safeRes = await engine.execute(
+    process.execPath,
+    ["-e", "process.stdout.write(process.argv[1])", payload],
+    process.cwd(),
+    { silent: true },
+  );
+  assert.equal(safeRes.exitCode, 0);
+  assert.equal(safeRes.stdout, payload);
+
+  // Killing a child by signal yields null exit code from Node -> must map to non-zero, never 0
+  const sigRes = await engine.execute(
+    process.execPath,
+    ["-e", "process.kill(process.pid, 'SIGTERM')"],
+    process.cwd(),
+    { silent: true },
+  );
+  assert.notEqual(sigRes.exitCode, 0);
 });

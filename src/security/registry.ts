@@ -1,4 +1,4 @@
-import { RegistryRouter } from "../registry/router.js";
+import { resolveRegistryTarget } from "../registry/http-client.js";
 import type { Ecosystem } from "../types.js";
 import type { PackageVersionMetadata, RegistryMetadata } from "./types.js";
 
@@ -71,15 +71,9 @@ export async function fetchRegistryMetadata(
   timeoutMs = 2500,
   options: RegistryFetchOptions = {},
 ): Promise<RegistryMetadata | null> {
-  const router = new RegistryRouter();
-  const configured = router.loadRegistryConfig(options.workspaceDir || process.cwd())[ecosystem];
-  const mirrorBase = (options.registryUrl || configured?.url || "").replace(/\/+$/, "");
-  const authToken =
-    options.authToken ||
-    (configured?.authTokenEnv ? process.env[configured.authTokenEnv] : undefined);
-  const airGapped = options.airGapped ?? process.env.POLY_AIR_GAPPED === "1";
-
-  if (airGapped && !mirrorBase) {
+  const target = resolveRegistryTarget(ecosystem, options);
+  const { mirrorBase, headers } = target;
+  if (target.blockedByAirGap) {
     return null;
   }
 
@@ -87,11 +81,6 @@ export async function fetchRegistryMetadata(
   const cached = REGISTRY_CACHE.get(cacheKey);
   if (cached) {
     return cached;
-  }
-
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (authToken) {
-    headers.Authorization = `Bearer ${authToken}`;
   }
 
   const controller = new AbortController();

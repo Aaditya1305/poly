@@ -1,4 +1,3 @@
-import readline from "node:readline";
 import { handleToolCall } from "./handlers.js";
 import { POLY_MCP_RESOURCES, handleResourceRead } from "./resources.js";
 import { POLY_MCP_TOOLS } from "./tools.js";
@@ -19,30 +18,13 @@ export class PolyMcpServer {
     if (this.isRunning) return;
     this.isRunning = true;
 
-    // Use readline interface to process line-delimited JSON-RPC
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stdout,
-      terminal: false,
-    });
+    let rawBuffer = Buffer.alloc(0);
 
-    rl.on("line", async (line: string) => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
-
-      // Handle optional Content-Length prefix if present
-      let jsonPayload = trimmed;
-      if (jsonPayload.startsWith("Content-Length:")) {
-        const headerEnd = jsonPayload.indexOf("\r\n\r\n");
-        if (headerEnd !== -1) {
-          jsonPayload = jsonPayload.substring(headerEnd + 4).trim();
-        }
-      }
-
-      if (!jsonPayload.startsWith("{")) return;
-
+    const dispatchJsonPayload = async (jsonPayload: string) => {
+      const trimmed = jsonPayload.trim();
+      if (!trimmed.startsWith("{")) return;
       try {
-        const request = JSON.parse(jsonPayload) as JsonRpcRequest;
+        const request = JSON.parse(trimmed) as JsonRpcRequest;
         const response = await this.handleRequest(request);
         if (response) {
           this.sendResponse(response);
@@ -57,6 +39,49 @@ export class PolyMcpServer {
           },
         });
       }
+    };
+
+    const drainBuffer = async () => {
+      while (rawBuffer.length > 0) {
+        const preview = rawBuffer.toString("utf8", 0, Math.min(rawBuffer.length, 256));
+        if (/^Content-Length:\s*\d+/i.test(preview.trimStart())) {
+          let headerEnd = rawBuffer.indexOf("\r\n\r\n");
+          let sepLen = 4;
+          if (headerEnd === -1) {
+            headerEnd = rawBuffer.indexOf("\n\n");
+            sepLen = 2;
+          }
+          if (headerEnd === -1) break;
+
+          const headerStr = rawBuffer.slice(0, headerEnd).toString("utf8");
+          const match = headerStr.match(/Content-Length:\s*(\d+)/i);
+          if (!match) {
+            rawBuffer = rawBuffer.slice(headerEnd + sepLen);
+            continue;
+          }
+          const contentLen = Number.parseInt(match[1], 10);
+          const bodyStart = headerEnd + sepLen;
+          if (rawBuffer.length < bodyStart + contentLen) break;
+
+          const body = rawBuffer.slice(bodyStart, bodyStart + contentLen).toString("utf8");
+          rawBuffer = rawBuffer.slice(bodyStart + contentLen);
+          await dispatchJsonPayload(body);
+          continue;
+        }
+
+        const nlIdx = rawBuffer.indexOf(0x0a);
+        if (nlIdx === -1) break;
+        const line = rawBuffer.slice(0, nlIdx).toString("utf8");
+        rawBuffer = rawBuffer.slice(nlIdx + 1);
+        await dispatchJsonPayload(line);
+      }
+    };
+
+    let processingChain = Promise.resolve();
+    process.stdin.on("data", (chunk: Buffer | string) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
+      rawBuffer = Buffer.concat([rawBuffer, buf]);
+      processingChain = processingChain.then(() => drainBuffer());
     });
 
     process.on("SIGINT", () => this.stop());
@@ -124,7 +149,7 @@ export class PolyMcpServer {
           toolArgs.workspaceDir = this.workspaceDir;
         }
 
-        const callResult = await handleToolCall(toolName, toolArgs);
+        const callResult = await handleToolCall(toolName, toolArgs, this.workspaceDir);
         return {
           jsonrpc: "2.0",
           id,

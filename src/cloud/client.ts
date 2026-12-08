@@ -3,12 +3,32 @@ import {
   ResilientHttpClient,
   resolveProxyForUrl,
 } from "../network/resilient-http.js";
+import { assertSecureRemoteUrl } from "./oidc.js";
 import type {
   CachePurgeResult,
   CacheStatusReport,
   CloudHealthResponse,
   WorkspaceStats,
 } from "./types.js";
+
+export type PolyCloudErrorCode = "NETWORK_ERROR" | "HTTP_ERROR" | "AUTH_ERROR" | "PARSE_ERROR";
+
+export class PolyCloudError extends Error {
+  public readonly code: PolyCloudErrorCode;
+  public readonly status?: number;
+
+  constructor(code: PolyCloudErrorCode, message: string, status?: number, cause?: unknown) {
+    super(message, cause !== undefined ? { cause } : undefined);
+    this.name = "PolyCloudError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function toCloudError(err: unknown, code: PolyCloudErrorCode = "NETWORK_ERROR"): PolyCloudError {
+  if (err instanceof PolyCloudError) return err;
+  return new PolyCloudError(code, err instanceof Error ? err.message : String(err), undefined, err);
+}
 
 export interface PolyCloudClientOptions {
   apiUrl: string;
@@ -19,6 +39,7 @@ export interface PolyCloudClientOptions {
   timeoutMs?: number;
   proxyUrl?: string;
   mtls?: MtlsOptions;
+  allowInsecureHttp?: boolean;
 }
 
 export class PolyCloudClient {
@@ -29,10 +50,16 @@ export class PolyCloudClient {
   readonly tenantId?: string;
   readonly timeoutMs: number;
   readonly resilientClient?: ResilientHttpClient;
+  public lastError?: PolyCloudError;
 
   constructor(options: PolyCloudClientOptions) {
     this.apiUrl = options.apiUrl.replace(/\/+$/, "");
-    this.failoverUrls = (options.failoverUrls || []).map((u) => u.replace(/\/+$/, ""));
+    assertSecureRemoteUrl(this.apiUrl, options.allowInsecureHttp);
+    this.failoverUrls = (options.failoverUrls || []).map((u) => {
+      const normalized = u.replace(/\/+$/, "");
+      assertSecureRemoteUrl(normalized, options.allowInsecureHttp);
+      return normalized;
+    });
     this.token = options.token.trim();
     this.workspace = (options.workspace || "default").trim();
     this.tenantId = options.tenantId?.trim() || undefined;
@@ -88,8 +115,14 @@ export class PolyCloudClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        return { ok: false, error: body.error || `OIDC login rejected (HTTP ${res.status})` };
+        let errorMsg = `OIDC login rejected (HTTP ${res.status})`;
+        try {
+          const body = (await res.json()) as { error?: string };
+          if (body.error) errorMsg = body.error;
+        } catch (parseErr: unknown) {
+          this.lastError = toCloudError(parseErr, "PARSE_ERROR");
+        }
+        return { ok: false, error: errorMsg };
       }
       const data = (await res.json()) as {
         sessionToken?: string;
@@ -102,7 +135,9 @@ export class PolyCloudClient {
         tenantId: data.tenantId || params.tenantId || this.tenantId,
       };
     } catch (err: unknown) {
-      return { ok: false, error: (err as Error).message };
+      const cloudErr = toCloudError(err, "NETWORK_ERROR");
+      this.lastError = cloudErr;
+      return { ok: false, error: cloudErr.message };
     }
   }
 
@@ -114,7 +149,12 @@ export class PolyCloudClient {
   /**
    * Health probe and cluster latency measurement.
    */
-  async healthCheck(): Promise<{ ok: boolean; latencyMs: number; data?: CloudHealthResponse }> {
+  async healthCheck(): Promise<{
+    ok: boolean;
+    latencyMs: number;
+    data?: CloudHealthResponse;
+    error?: string;
+  }> {
     const start = performance.now();
     try {
       if (this.resilientClient) {
@@ -133,12 +173,19 @@ export class PolyCloudClient {
       });
       const latencyMs = Math.round(performance.now() - start);
       if (!res.ok) {
-        return { ok: false, latencyMs };
+        this.lastError = new PolyCloudError("HTTP_ERROR", `Health HTTP ${res.status}`, res.status);
+        return { ok: false, latencyMs, error: this.lastError.message };
       }
       const data = (await res.json()) as CloudHealthResponse;
       return { ok: true, latencyMs, data };
-    } catch {
-      return { ok: false, latencyMs: Math.round(performance.now() - start) };
+    } catch (err: unknown) {
+      const cloudErr = toCloudError(err, "NETWORK_ERROR");
+      this.lastError = cloudErr;
+      return {
+        ok: false,
+        latencyMs: Math.round(performance.now() - start),
+        error: cloudErr.message,
+      };
     }
   }
 
@@ -178,7 +225,9 @@ export class PolyCloudClient {
       const body = (await res.json()) as { stats?: WorkspaceStats };
       return { ok: true, status: 200, stats: body.stats };
     } catch (err: unknown) {
-      return { ok: false, error: (err as Error).message };
+      const cloudErr = toCloudError(err, "NETWORK_ERROR");
+      this.lastError = cloudErr;
+      return { ok: false, error: cloudErr.message };
     }
   }
 
@@ -201,7 +250,9 @@ export class PolyCloudClient {
         apiUrl: this.apiUrl,
         workspace: this.workspace,
         latencyMs: health.latencyMs,
-        errorMessage: `Failed to connect to Poly Cloud API at ${this.apiUrl}`,
+        errorMessage: health.error
+          ? `Failed to connect to Poly Cloud API at ${this.apiUrl}: ${health.error}`
+          : `Failed to connect to Poly Cloud API at ${this.apiUrl}`,
       };
     }
 
@@ -246,9 +297,13 @@ export class PolyCloudClient {
         },
       );
 
-      if (!res.ok) return null;
+      if (!res.ok) {
+        this.lastError = new PolyCloudError("HTTP_ERROR", `Purge HTTP ${res.status}`, res.status);
+        return null;
+      }
       return (await res.json()) as CachePurgeResult;
-    } catch {
+    } catch (err: unknown) {
+      this.lastError = toCloudError(err, "NETWORK_ERROR");
       return null;
     }
   }
@@ -264,7 +319,8 @@ export class PolyCloudClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       return res.status === 200;
-    } catch {
+    } catch (err: unknown) {
+      this.lastError = toCloudError(err, "NETWORK_ERROR");
       return false;
     }
   }
@@ -280,10 +336,18 @@ export class PolyCloudClient {
         redirect: "follow",
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      if (res.status !== 200) return null;
+      if (res.status !== 200) {
+        this.lastError = new PolyCloudError(
+          "HTTP_ERROR",
+          `Download HTTP ${res.status}`,
+          res.status,
+        );
+        return null;
+      }
       const arrayBuf = await res.arrayBuffer();
       return Buffer.from(arrayBuf);
-    } catch {
+    } catch (err: unknown) {
+      this.lastError = toCloudError(err, "NETWORK_ERROR");
       return null;
     }
   }
@@ -322,7 +386,8 @@ export class PolyCloudClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       return res.ok;
-    } catch {
+    } catch (err: unknown) {
+      this.lastError = toCloudError(err, "NETWORK_ERROR");
       return false;
     }
   }
@@ -338,7 +403,8 @@ export class PolyCloudClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       return res.ok;
-    } catch {
+    } catch (err: unknown) {
+      this.lastError = toCloudError(err, "NETWORK_ERROR");
       return false;
     }
   }

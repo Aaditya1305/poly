@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -94,6 +95,60 @@ test("MCP Protocol - Server Lifecycle & Methods", async (t) => {
 
     assert.equal(res?.id, 99);
     assert.equal(res?.error?.code, -32601);
+  });
+
+  await t.test("rejects tools/call workspaceDir escaping server workspace root", async () => {
+    const outsideDir = path.dirname(tmpDir);
+    const res = await server.handleRequest({
+      jsonrpc: "2.0",
+      id: 100,
+      method: "tools/call",
+      params: {
+        name: "poly_detect_workspace",
+        arguments: { workspaceDir: outsideDir },
+      },
+    });
+
+    const toolRes = res?.result as { isError?: boolean; content: Array<{ text: string }> };
+    assert.equal(toolRes?.isError, true);
+    assert.match(toolRes?.content[0]?.text ?? "", /Access denied: workspaceDir/);
+  });
+
+  await t.test("parses multi-line Content-Length framed JSON-RPC messages over stdio", async () => {
+    const distCli = path.resolve("dist/cli.js");
+    if (!fs.existsSync(distCli)) return;
+
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(process.execPath, [distCli, "mcp"], {
+        cwd: tmpDir,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let out = "";
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error(`Content-Length stdio framing timeout: out=${out}`));
+      }, 6000);
+
+      child.stdout.on("data", (d) => {
+        out += d.toString();
+        if (out.includes('"id":42')) {
+          clearTimeout(timer);
+          const parsed = JSON.parse(out.trim().split(/\r?\n/)[0]) as {
+            id: number;
+            result: unknown;
+          };
+          assert.equal(parsed.id, 42);
+          child.once("close", () => resolve());
+          child.kill();
+        }
+      });
+
+      const payload = JSON.stringify({ jsonrpc: "2.0", id: 42, method: "ping" });
+      const frame = `Content-Length: ${Buffer.byteLength(payload, "utf8")}\r\n\r\n${payload}`;
+      // Split across chunks to exercise incremental Buffer framing
+      child.stdin.write(frame.slice(0, 12));
+      setTimeout(() => child.stdin.write(frame.slice(12)), 20);
+    });
   });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
