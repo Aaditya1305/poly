@@ -1,0 +1,38 @@
+name: 🔒 Security Report or Bypass
+description: Report a supply-chain firewall bypass, lifecycle script sandbox evasion, vault leak, or MCP workspace containment issue.
+title: "[SECURITY]: "
+labels: ["security", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Responsible Disclosure
+        For high-severity vulnerabilities, please use [GitHub Private Security Advisories](https://github.com/RitualDev-Lab/poly/security/advisories/new) or contact **security@ritualdev.in** (see [SECURITY.md](../../SECURITY.md)).
+        **Never paste real API keys, tokens, or `.env` secrets in public issues.** Use synthetic dummy strings only.
+  - type: dropdown
+    id: vector
+    attributes:
+      label: Security Vector
+      options:
+        - Supply-Chain Firewall / License Gate Bypass
+        - Lifecycle Script Sandbox Evasion (--ignore-scripts / scanner miss)
+        - Keychain / OIDC Credential Vault or Token Leak
+        - MCP Workspace Boundary Traversal
+        - Lockfile (poly.lock) or SLSA Attestation Verification Bypass
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction (Synthetic Dummy Tokens Only)
+      placeholder: |
+        Command: npx @ritualdev-lab/poly add npm:example-pkg
+        Observed: Unexpected behavior...
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Security Impact & Suggested Fix
+    validations:
+      required: true

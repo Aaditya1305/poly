@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security Vulnerabilities
+  - name: 🔒 Private Security Advisories
+    url: https://github.com/RitualDev-Lab/poly/security/advisories/new
+    about: Privately report security vulnerabilities or policy bypasses.
+  - name: 📧 Security Email
     url: mailto:security@ritualdev.in
-    about: Report security issues privately via email.
-  - name: RitualDev-Lab Discussions
-    url: https://ritualdev.in
-    about: Ask questions and connect with the community.
+    about: Contact the RitualDev Lab security team directly.
+  - name: 🌐 Official Website & Documentation
+    url: https://poly.ritualdev.in
+    about: Explore ecosystems, CLI docs, and enterprise workflows.
