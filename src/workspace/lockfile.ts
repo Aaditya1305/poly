@@ -235,8 +235,16 @@ export function verifyCompositeLockfile(workspaceDir: string): DriftReport {
       });
     }
 
-    // Check lockfile hash
-    if (current.lockfile && current.lockfileHash !== (locked.lockfileHash ?? "")) {
+    // A native lockfile can drift by disappearing as well as by changing bytes.
+    if (!current.lockfile && locked.lockfile) {
+      issues.push({
+        memberPath: current.path,
+        file: locked.lockfile,
+        expectedHash: locked.lockfileHash ?? "EXISTS",
+        actualHash: "MISSING",
+        reason: `Native lockfile '${locked.lockfile}' was removed.`,
+      });
+    } else if (current.lockfile && current.lockfileHash !== (locked.lockfileHash ?? "")) {
       issues.push({
         memberPath: current.path,
         file: current.lockfile,

@@ -178,3 +178,43 @@ test("Drift Detection - Detects out-of-band tampering and enforces zero-drift", 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Deno composite lock catches changes to and deletion of deno.lock", () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "poly-deno-lock-"));
+  try {
+    const app = path.join(workspace, "app");
+    fs.mkdirSync(app);
+    fs.writeFileSync(path.join(workspace, "poly.toml"), '[workspace]\nmembers = ["app"]\n');
+    fs.writeFileSync(
+      path.join(app, "deno.jsonc"),
+      '{"imports":{"@std/path":"jsr:@std/path@^1.0.0"}}',
+    );
+    const lock = path.join(app, "deno.lock");
+    fs.writeFileSync(lock, '{"version":"5","specifiers":{"jsr:@std/path@^1.0.0":"1.0.0"}}');
+
+    const [member] = writeCompositeLockfile(workspace).members;
+    assert.equal(member.ecosystem, "jsr");
+    assert.equal(member.lockfile, "deno.lock");
+    assert.match(member.lockfileHash ?? "", /^sha256:[0-9a-f]{64}$/);
+    assert.equal(verifyCompositeLockfile(workspace).isDrifted, false);
+
+    fs.writeFileSync(lock, '{"version":"5","specifiers":{"jsr:@std/path@^1.0.0":"1.0.1"}}');
+    const modified = verifyCompositeLockfile(workspace);
+    assert.equal(modified.isDrifted, true);
+    assert.equal(modified.issues[0].file, "deno.lock");
+    assert.notEqual(modified.issues[0].actualHash, member.lockfileHash);
+
+    fs.unlinkSync(lock);
+    assert.deepEqual(verifyCompositeLockfile(workspace).issues, [
+      {
+        memberPath: "app",
+        file: "deno.lock",
+        expectedHash: member.lockfileHash,
+        actualHash: "MISSING",
+        reason: "Native lockfile 'deno.lock' was removed.",
+      },
+    ]);
+  } finally {
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});
