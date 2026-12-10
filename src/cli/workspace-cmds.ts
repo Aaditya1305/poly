@@ -571,6 +571,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
       await runMcpSetupCli({
         cwd,
         clientFilter,
+        dryRun: args.includes("--dry-run"),
         isJsonOutput,
         headerMessage: "Wiring Poly MCP server across AI coding agents...",
         successMessage: "Poly MCP server wired for detected AI editors and CLI agents!",
@@ -587,6 +588,7 @@ export async function runWorkspaceCommand(ctx: CliContext): Promise<boolean> {
         await runMcpSetupCli({
           cwd,
           clientFilter,
+          dryRun: args.includes("--dry-run"),
           isJsonOutput,
           headerMessage: "Configuring Poly MCP server across AI coding agents...",
           successMessage: "Poly MCP integration configured!",

@@ -413,6 +413,7 @@ export async function runSecurityCloudCommand(ctx: CliContext): Promise<boolean>
         await runMcpSetupCli({
           cwd,
           clientFilter,
+          dryRun: args.includes("--dry-run"),
           isJsonOutput,
           headerMessage: "Auto-detecting and injecting Poly MCP server into AI coding agents...",
           successMessage:

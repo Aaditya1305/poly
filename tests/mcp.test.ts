@@ -334,6 +334,7 @@ test("IDE Extensions & AI Agent Configuration Generator", async (t) => {
           cline: path.join(setupDir, "cline_mcp_settings.json"),
           codex: path.join(setupDir, "codex-config.toml"),
           antigravity: path.join(setupDir, "antigravity-mcp.json"),
+          zed: path.join(setupDir, "zed", "settings.json"),
         };
 
         // Pre-seed Copilot .vscode/mcp.json and Codex config.toml to verify non-destructive merge
@@ -384,6 +385,72 @@ test("IDE Extensions & AI Agent Configuration Generator", async (t) => {
       }
     },
   );
+
+  await t.test("previews and installs Zed settings without losing JSONC settings", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-zed-"));
+    try {
+      const settings = path.join(dir, "zed", "settings.json");
+      const clients = resolveMcpClientSelection("zed");
+      assert.deepEqual(clients, ["zed"]);
+      const options = { clients, customPaths: { zed: settings } };
+
+      const missing = setupMcpClients(dir, { ...options, dryRun: true }).targets[0];
+      assert.equal(missing?.status, "created");
+      assert.match(missing?.preview ?? "", /\+ context_servers\.poly\.args = \["mcp"\]/);
+      assert.equal(fs.existsSync(path.dirname(settings)), false);
+
+      assert.equal(setupMcpClients(dir, options).targets[0]?.status, "created");
+      assert.deepEqual(JSON.parse(fs.readFileSync(settings, "utf8")), {
+        context_servers: { poly: { command: "poly", args: ["mcp"] } },
+      });
+
+      const config = [
+        "{",
+        "  // Keep this local preference.",
+        '  "theme": "Dark",',
+        '  "context_servers": {',
+        '    "other": { "url": "https://example.test/mcp/*literal*/" },',
+        '    "poly": {',
+        '      "command": "old-poly",',
+        '      "args": ["start"],',
+        '      "enabled": false,',
+        "    },",
+        "  },",
+        "}",
+        "",
+      ].join("\r\n");
+      fs.writeFileSync(settings, config);
+      const changed = setupMcpClients(dir, { ...options, dryRun: true }).targets[0];
+      assert.equal(changed?.status, "updated");
+      assert.match(changed?.preview ?? "", /- context_servers\.poly\.command = "old-poly"/);
+      assert.match(changed?.preview ?? "", /\+ context_servers\.poly\.command = "poly"/);
+      assert.equal(fs.readFileSync(settings, "utf8"), config);
+
+      assert.equal(setupMcpClients(dir, options).success, true);
+      const result = fs.readFileSync(settings, "utf8");
+      assert.match(result, /\/\/ Keep this local preference\./);
+      assert.match(result, /"theme": "Dark"/);
+      assert.ok(result.includes('"other": { "url": "https://example.test/mcp/*literal*/" }'));
+      assert.match(result, /"enabled": false/);
+      assert.match(result, /"command": "poly"/);
+      assert.equal(result.replaceAll("\r\n", "").includes("\n"), false);
+      assert.equal(setupMcpClients(dir, { ...options, dryRun: true }).targets[0]?.preview, "");
+      assert.equal(setupMcpClients(dir, options).success, true);
+      assert.equal(fs.readFileSync(settings, "utf8"), result);
+
+      for (const invalid of [
+        '{ "theme":',
+        '{"context_servers":[]}',
+        '{"context_servers":{"poly":{"url":"https://example.test"}}}',
+      ]) {
+        fs.writeFileSync(settings, invalid);
+        assert.equal(setupMcpClients(dir, options).success, false);
+        assert.equal(fs.readFileSync(settings, "utf8"), invalid);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { POLY_VERSION } from "../version.js";
+import { getZedConfigPath, installZedConfig } from "./zed.js";
 
 export interface McpClientConfig {
   mcpServers: Record<
@@ -24,7 +25,8 @@ export type McpClientId =
   | "cline"
   | "copilot"
   | "codex"
-  | "antigravity";
+  | "antigravity"
+  | "zed";
 
 export interface McpTargetInstallResult {
   client: McpClientId;
@@ -32,6 +34,7 @@ export interface McpTargetInstallResult {
   path: string;
   status: "created" | "updated" | "skipped";
   error?: string;
+  preview?: string;
 }
 
 export interface McpSetupOptions {
@@ -40,6 +43,7 @@ export interface McpSetupOptions {
   customCursorPath?: string;
   customWindsurfPath?: string;
   customPaths?: Partial<Record<McpClientId, string>>;
+  dryRun?: boolean;
 }
 
 /**
@@ -275,7 +279,7 @@ const ALL_MCP_CLIENTS: McpClientId[] = [
 interface ClientDescriptor {
   displayName: string;
   resolvePath: (cwd: string, options?: McpSetupOptions) => string;
-  apply: (filePath: string) => McpTargetInstallResult;
+  apply: (filePath: string, dryRun?: boolean) => McpTargetInstallResult;
 }
 
 const CLIENT_REGISTRY: Record<McpClientId, ClientDescriptor> = {
@@ -337,6 +341,11 @@ const CLIENT_REGISTRY: Record<McpClientId, ClientDescriptor> = {
     resolvePath: (_cwd, opts) => opts?.customPaths?.antigravity || getAntigravityConfigPath(),
     apply: (p) => injectPolyIntoJsonConfig(p, "antigravity", "Antigravity (mcp_config.json)"),
   },
+  zed: {
+    displayName: "Zed (settings.json)",
+    resolvePath: (_cwd, opts) => opts?.customPaths?.zed || getZedConfigPath(),
+    apply: installZedConfig,
+  },
 };
 
 const CLIENT_ALIASES: Record<string, McpClientId[]> = {
@@ -355,6 +364,7 @@ const CLIENT_ALIASES: Record<string, McpClientId[]> = {
   copilot: ["copilot"],
   codex: ["codex"],
   antigravity: ["antigravity"],
+  zed: ["zed"],
 };
 
 /**
@@ -384,11 +394,25 @@ export function setupMcpClients(
   options?: McpSetupOptions,
 ): { success: boolean; targets: McpTargetInstallResult[] } {
   const cwd = path.resolve(workspaceDir);
-  const selectedIds = options?.clients?.length ? options.clients : ALL_MCP_CLIENTS;
+  const selectedIds = options?.clients?.length
+    ? options.clients
+    : [
+        ...ALL_MCP_CLIENTS,
+        ...(fs.existsSync(CLIENT_REGISTRY.zed.resolvePath(cwd, options)) ? ["zed" as const] : []),
+      ];
   const results = selectedIds.map((id) => {
     const desc = CLIENT_REGISTRY[id];
     const targetPath = desc.resolvePath(cwd, options);
-    return desc.apply(targetPath);
+    if (options?.dryRun && id !== "zed") {
+      return {
+        client: id,
+        displayName: desc.displayName,
+        path: targetPath,
+        status: "skipped" as const,
+        error: "Dry-run preview is available for Zed.",
+      };
+    }
+    return desc.apply(targetPath, options?.dryRun);
   });
 
   const hasSuccess = results.some((r) => r.status === "created" || r.status === "updated");

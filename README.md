@@ -32,6 +32,10 @@ npx -y @ritualdev-lab/poly setup-mcp
 npx -y @ritualdev-lab/poly doctor --fix
 ```
 
+To preview the Poly MCP entry in Zed without writing to settings, run
+`poly setup-mcp --client zed --dry-run`. Run `poly mcp install --client zed`
+to apply it. The installer preserves other Zed settings and JSONC comments.
+
 <p align="center">
   <img src="assets/demo.gif" alt="Side-by-side comparison: raw npm logs vs poly agent add 3-line JSON and blocked postinstall" width="900" />
 </p>

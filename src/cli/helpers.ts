@@ -244,6 +244,7 @@ export async function handleCliError(err: unknown, ctx: CliContext): Promise<nev
 export async function runMcpSetupCli(options: {
   cwd: string;
   clientFilter?: string;
+  dryRun?: boolean;
   isJsonOutput: boolean;
   headerMessage: string;
   successMessage: string;
@@ -251,16 +252,26 @@ export async function runMcpSetupCli(options: {
   const { resolveMcpClientSelection, setupMcpClients } = await import("../mcp/index.js");
   const { logHeader, logSuccess } = await import("../ui/reporter.js");
   const clients = resolveMcpClientSelection(options.clientFilter);
-  const res = setupMcpClients(options.cwd, { clients });
+  if (options.dryRun && options.clientFilter?.trim().toLowerCase() !== "zed") {
+    const error = "Use --client zed with --dry-run to preview Zed settings.";
+    if (options.isJsonOutput) console.log(JSON.stringify({ success: false, error }, null, 2));
+    else console.error(error);
+    process.exitCode = 1;
+    return;
+  }
+  const res = setupMcpClients(options.cwd, { clients, dryRun: options.dryRun });
+  if (options.dryRun && !res.success) process.exitCode = 1;
 
   if (options.isJsonOutput) {
     console.log(JSON.stringify(res, null, 2));
     return;
   }
 
-  logHeader(options.headerMessage);
+  logHeader(options.dryRun ? "Zed settings preview" : options.headerMessage);
   for (const target of res.targets) {
-    if (target.status === "created" || target.status === "updated") {
+    if (target.preview !== undefined) {
+      console.log(`  ${target.path}\n${target.preview || "No changes needed."}`);
+    } else if (target.status === "created" || target.status === "updated") {
       console.log(
         `  \x1b[32m✔\x1b[0m \x1b[1m${target.displayName}\x1b[0m: ${target.status} \x1b[36m${target.path}\x1b[0m`,
       );
@@ -270,5 +281,5 @@ export async function runMcpSetupCli(options: {
       );
     }
   }
-  logSuccess(options.successMessage);
+  if (!options.dryRun) logSuccess(options.successMessage);
 }
