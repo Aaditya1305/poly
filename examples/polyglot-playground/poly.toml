@@ -2,7 +2,7 @@ name = "polyglot-playground"
 version = "0.1.0"
 
 [workspace]
-members = ["apps/web", "services/api", "crates/core"]
+members = ["apps/web", "services/api", "crates/core", "services/gateway"]
 
 [scripts]
 dev = { parallel = ["web:dev", "api:dev", "core:check"] }
