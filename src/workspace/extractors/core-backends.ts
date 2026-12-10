@@ -344,6 +344,7 @@ export function extractDirectDependencies(manifestPath: string, ecosystem: Ecosy
     case "gradle":
     case "sbt":
     case "hex":
+    case "gleam":
     case "rebar3":
     case "swift":
     case "cocoapods":
@@ -545,6 +546,26 @@ export function extractTier2ManifestDependencies(
           version: m[2]?.replace(/^[~>=<\s]+/, "").trim() || "latest",
         });
       }
+    }
+    return deps;
+  }
+
+  if (ecosystem === "gleam") {
+    let inDependencies = false;
+    for (const raw of content.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith("[")) {
+        inDependencies = /^\[\s*(?:dependencies|dev[-_]dependencies)\s*\]\s*(?:#.*)?$/.test(line);
+        continue;
+      }
+      if (!inDependencies) continue;
+      // Registry requirements are strings. Local and Git dependencies use tables.
+      const match = line.match(
+        /^(?:"([\w]+)"|'([\w]+)'|([\w]+))\s*=\s*(?:"([^"]+)"|'([^']+)')\s*(?:#.*)?$/,
+      );
+      const name = match?.[1] ?? match?.[2] ?? match?.[3];
+      const version = match?.[4] ?? match?.[5];
+      if (name && version) deps.push({ ecosystem: "gleam", name, version });
     }
     return deps;
   }

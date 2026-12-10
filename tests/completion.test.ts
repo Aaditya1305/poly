@@ -57,6 +57,7 @@ test("Shell Auto-Completion - Dynamic Resolution", async (t) => {
       "gradle",
       "sbt",
       "hex",
+      "gleam",
       "rebar3",
       "swift",
       "cocoapods",

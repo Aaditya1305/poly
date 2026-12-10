@@ -78,6 +78,7 @@ const FETCHER_TABLE: Partial<Record<Ecosystem, LatestFetcher>> = {
   sbt: fetchMavenLatest,
   hex: fetchHexLatest,
   rebar3: fetchHexLatest,
+  gleam: fetchHexLatest,
   cocoapods: fetchCocoaPodsLatest,
   swift: fetchSwiftLatest,
   carthage: fetchSwiftLatest,

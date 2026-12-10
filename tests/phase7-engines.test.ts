@@ -29,6 +29,62 @@ import {
   scanOutdatedDependencies,
 } from "../src/outdated/checker.js";
 
+test("Gleam resolves native commands and reads registry dependencies from its manifest", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "poly-gleam-"));
+  try {
+    const manifest = path.join(directory, "gleam.toml");
+    fs.writeFileSync(
+      manifest,
+      [
+        'name = "demo"',
+        "[dependencies]",
+        'gleam_stdlib = ">= 1.0.0 and < 2.0.0" # keep the Hex requirement',
+        'local = { path = "../local" }',
+        'remote = { git = "https://example.test/demo", ref = "012abc" }',
+        "[dev_dependencies]",
+        '"gleeunit" = ">= 1.2.0"',
+        "[dev-dependencies]",
+        "fixture_extra = '> 2.0.0'",
+        "[documentation]",
+        'site = "ignored"',
+      ].join("\n"),
+    );
+    fs.writeFileSync(path.join(directory, "manifest.toml"), "# resolved packages");
+
+    const spec = parsePackageSpec("gleam:gleam_stdlib@1.0.0");
+    assert.equal(spec.ecosystem, "gleam");
+    const engine = engineRegistry.createEngine("gleam");
+    assert.deepEqual(engine.resolveAddArgs(spec), {
+      command: "gleam",
+      args: ["add", "gleam_stdlib@1.0.0"],
+    });
+    assert.deepEqual(engine.resolveInstallArgs(), {
+      command: "gleam",
+      args: ["deps", "download"],
+    });
+    assert.deepEqual(engine.resolveUpdateArgs(spec), {
+      command: "gleam",
+      args: ["deps", "update", "gleam_stdlib"],
+    });
+    const contexts = detectContexts(directory);
+    assert.ok(
+      contexts.some(
+        (context) =>
+          context.ecosystem === "gleam" &&
+          context.manifestFile === "gleam.toml" &&
+          context.lockfile === "manifest.toml",
+      ),
+    );
+    assert.deepEqual(extractDirectDependencies(manifest, "gleam"), [
+      "gleam:fixture_extra@> 2.0.0",
+      "gleam:gleam_stdlib@>= 1.0.0 and < 2.0.0",
+      "gleam:gleeunit@>= 1.2.0",
+    ]);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("Phase 7 Adapters - PURL & CLI resolution across Nim, OCaml, D, Crystal, Haxe, Fortran, Zig, Clojure, Elm & PureScript", () => {
   const specs = [
     parsePackageSpec("nim:jester@0.6.0"),

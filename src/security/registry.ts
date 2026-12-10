@@ -387,7 +387,7 @@ export async function fetchRegistryMetadata(
       return meta;
     }
 
-    if (ecosystem === "hex" || ecosystem === "rebar3") {
+    if (ecosystem === "hex" || ecosystem === "rebar3" || ecosystem === "gleam") {
       const res = await fetch(`https://hex.pm/api/packages/${encodeURIComponent(packageName)}`, {
         signal: controller.signal,
         headers: { Accept: "application/json" },

@@ -22,6 +22,7 @@ export type BuiltinEcosystem =
   | "gradle"
   | "sbt"
   | "hex"
+  | "gleam"
   | "rebar3"
   | "swift"
   | "cocoapods"

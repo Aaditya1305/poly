@@ -403,6 +403,22 @@ export const LANGUAGE_DESCRIPTORS: LazyEngineDescriptor[] = [
     groupKey: "tier2-manifest",
     loader: loadTier2ManifestGroup,
     meta: {
+      id: "gleam",
+      ecosystem: "gleam",
+      aliases: [],
+      purlTypes: ["gleam"],
+      manifests: ["gleam.toml"],
+      lockfiles: ["manifest.toml"],
+      osvEcosystem: "Hex",
+      sbomPurlType: "hex",
+      defaultCli: "gleam",
+      supportedClis: ["gleam"],
+    },
+  },
+  {
+    groupKey: "tier2-manifest",
+    loader: loadTier2ManifestGroup,
+    meta: {
       id: "rebar3",
       ecosystem: "rebar3",
       aliases: ["erlang", "rebar"],

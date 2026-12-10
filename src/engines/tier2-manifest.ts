@@ -192,6 +192,30 @@ export const hexAdapter: EngineAdapter = defineDeclarativeAdapter({
   },
 });
 
+/** Gleam projects and their Hex lock manifest. */
+export const gleamAdapter: EngineAdapter = defineDeclarativeAdapter({
+  id: "gleam",
+  ecosystem: "gleam",
+  aliases: [],
+  purlTypes: ["gleam"],
+  manifests: ["gleam.toml"],
+  lockfiles: ["manifest.toml"],
+  osvEcosystem: "Hex",
+  sbomPurlType: "hex",
+  supportedClis: ["gleam"],
+  commands: {
+    command: "gleam",
+    add: (pkg) => [
+      "add",
+      pkg.version && pkg.version !== "latest" ? `${pkg.name}@${pkg.version}` : pkg.name,
+    ],
+    remove: (pkg) => ["remove", pkg.name],
+    install: () => ["deps", "download"],
+    update: (pkg) => (pkg ? ["deps", "update", pkg.name] : ["deps", "update"]),
+  },
+  resolveScriptCommand: (script) => ["gleam", [script === "dev" ? "run" : script]],
+});
+
 /** Erlang — Rebar3 (rebar.config + rebar.lock) */
 export const rebar3Adapter: EngineAdapter = defineDeclarativeAdapter({
   id: "rebar3",
@@ -316,6 +340,7 @@ export const TIER2_MANIFEST_ADAPTERS: readonly EngineAdapter[] = [
   gradleAdapter,
   sbtAdapter,
   hexAdapter,
+  gleamAdapter,
   rebar3Adapter,
   swiftAdapter,
   cocoapodsAdapter,
